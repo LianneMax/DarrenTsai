@@ -34,10 +34,15 @@ describe('the palette is the static pages\' palette', () => {
 });
 
 describe('the header and the buttons', () => {
-  it('has the static pages\' pair: Contact outlined, Book a Call slate', () => {
+  // 28 Nov 2026 (Max): "Explore my options" was removed from the header; Book a
+  // Call is its one button, on the React pages and every static page.
+  it('has one header button, Book a Call, and no "Explore my options"', () => {
     const nav = read('src/components/Nav.tsx');
     expect(nav).toContain('className="btn btn-teal btn-sm" data-early="nav-contact"');
-    expect(nav).toContain('className="btn btn-outline-teal btn-sm"');
+    expect(nav).not.toContain('Explore my options');
+    for (const page of ['404.html', 'book/index.html', 'dscr/index.html', 'fha/index.html', 'legal/index.html', 'privacy-policy/index.html', 'realestateinvesting/index.html', 'out-of-market-dscr/index.html', 'out-of-market-primary/index.html']) {
+      expect(read(`public/${page}`), page).not.toContain('Explore my options');
+    }
   });
 
   it('uses no pink button outside the contact form, whose static twin is pink too', () => {

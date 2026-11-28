@@ -106,11 +106,11 @@ function EquityIllustration() {
 /** 28 Nov 2026 (Max, as a user): Book a Call sits in the hero too, beside the
  * equity check, so someone ready to talk does not have to find the nav. */
 export function MarketingHomeHero({ onOpenContact }: { onOpenContact?: () => void }) {
-  return <section className="hero wrap">
+  return <section className="hero wrap home-hero">
     <div className="hero-copy"><h1>Your home.<br />More <em>possibilities.</em></h1><p>Understand your equity. Explore what it could help you do. Take the next step with a clearer picture.</p>
       <div className="hero-actions"><a className="design-primary large" href="/home-equity/">Check my home equity <ArrowIcon /></a>{onOpenContact && <button type="button" className="hero-book" data-early="hero-contact" onClick={onOpenContact}><img src="/darren-96.webp" width="32" height="32" alt="" /><span className="hero-book-text"><strong>Book a Call</strong><small>15 min with Darren</small></span><CalendarIcon /></button>}</div>
       <p className="hero-trust">Darren Tsai · NMLS #2438102 · CA DRE #02103705</p></div>
-    <div className="hero-visual"><EquityIllustration /><div className="personal-intro" id="about"><img src="/darren-96.webp" width="46" height="46" alt="Darren Tsai" /><div><strong>Real numbers. Personal guidance.</strong><small>Darren Tsai · Senior Loan Officer</small></div><a href="/about/">Meet Darren <ArrowIcon /></a></div></div>
+    <div className="hero-visual"><EquityIllustration /></div>
     {/* 28 Nov 2026 (Max): centered under the hero, just above the license strip. */}
     <a className="hero-goals-link" href="#goals">Explore other goals <span className="hero-goals-arrow" aria-hidden="true">↓</span></a>
   </section>;
@@ -178,6 +178,40 @@ export function MarketingBenefits({ onOpenContact }: { onOpenContact: () => void
       <OtherGoals />
     </section>
   </>;
+}
+
+/**
+ * 28 Nov 2026 (Max): Darren's own segment, between "A clearer path forward."
+ * and the home equity options, instead of a small card under the hero
+ * illustration. It fades up the first time it scrolls into view; without
+ * IntersectionObserver (or with reduced motion) it is simply shown.
+ */
+export function MarketingMeetDarren({ onOpenContact }: { onOpenContact: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setShown(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setShown(true); io.disconnect(); }
+    }, { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return <section ref={ref} className={`meet-darren${shown ? ' is-shown' : ''}`} id="about" aria-labelledby="meet-darren-title">
+    <div className="wrap meet-darren-inner">
+      <div className="meet-darren-photo"><img src="/darren-96.webp" width="96" height="96" alt="Darren Tsai" /></div>
+      <div className="meet-darren-copy">
+        <span className="meet-darren-eyebrow">Your loan officer</span>
+        <h2 id="meet-darren-title">Real numbers. <em>Personal guidance.</em></h2>
+        <p>Darren Tsai · Senior Loan Officer · NMLS #2438102</p>
+      </div>
+      <div className="meet-darren-actions">
+        <a className="design-primary" href="/about/">Meet Darren <ArrowIcon /></a>
+        <button type="button" className="design-outline meet-darren-book" onClick={onOpenContact}>Book a Call</button>
+      </div>
+    </div>
+  </section>;
 }
 
 export function MarketingOptions() {

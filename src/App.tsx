@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import Nav from './components/Nav';
 import { useBookingEntry } from './hooks/useBookingEntry';
 import { HomeHero } from './components/HomeHub';
-import { MarketingBenefits, MarketingOptions, MarketingFaq, MarketingClosing } from './components/Marketing';
+import { MarketingBenefits, MarketingMeetDarren, MarketingOptions, MarketingFaq, MarketingClosing } from './components/Marketing';
 import Reviews from './components/Education';
 import Footer from './components/Footer';
 
@@ -29,6 +29,7 @@ export default function App() {
       <main>
         <HomeHero onOpenContact={openContact} />
         <MarketingBenefits onOpenContact={openContact} />
+        <MarketingMeetDarren onOpenContact={openContact} />
         <MarketingOptions />
         <Reviews />
         <MarketingFaq onOpenContact={openContact} />

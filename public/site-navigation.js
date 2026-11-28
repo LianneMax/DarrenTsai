@@ -54,6 +54,11 @@
     if (window.innerWidth > 1024) menu(false);
   }, { passive: true });
   document.addEventListener('click', function (event) { if (!dropdown.contains(event.target)) closeCalculator(); });
+  // 28 Nov 2026 (Max): the header contracts into a floating bar once the page
+  // scrolls, as on the React pages (Nav.tsx FLOAT_AT, site-design.css).
+  function float() { nav.classList.toggle('nav-floating', window.scrollY > 40); }
+  window.addEventListener('scroll', float, { passive: true });
+  float();
   host.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       if (toggle.getAttribute('aria-expanded') === 'true') { menu(false); toggle.focus(); }

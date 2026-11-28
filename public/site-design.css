@@ -182,3 +182,47 @@ body.site-design{font-size:1rem}
 @keyframes heroGoalsBob{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 @media (prefers-reduced-motion:reduce){.site-design .hero-book,.site-design .hero-book-icon{transition:none}.site-design .hero-book::after,.site-design .hero-goals-arrow{animation:none}.site-design .hero-book:hover{transform:none}}
 @media (max-width:640px){.site-design .hero-actions{gap:12px}.site-design .hero-actions>.design-primary,.site-design .hero-actions>.hero-book{flex:1 1 100%;justify-content:center}.site-design .hero>.hero-goals-link{margin-top:-8px;align-self:center}}
+
+/* 28 Nov 2026 (Max): tighter space above and below "Explore other goals". */
+.site-design .home-hero{padding-bottom:24px}
+.site-design .home-hero>.hero-goals-link{margin-top:-36px}
+@media (max-width:640px){.site-design .home-hero{padding-bottom:18px}.site-design .home-hero>.hero-goals-link{margin-top:-14px}}
+
+/* 28 Nov 2026 (Max): Darren's own segment between "A clearer path forward."
+   and the home equity options. Fades up once when it scrolls into view; the
+   photo ring turns slowly; nothing moves with reduced motion. */
+.site-design .meet-darren{background:linear-gradient(120deg,#eef6f8 0%,#f7fafb 55%,#eef6f8 100%);border-block:1px solid #e1eaef;padding:44px 0}
+.site-design .meet-darren-inner{display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;opacity:0;transform:translateY(16px);transition:opacity .7s ease,transform .7s ease}
+.site-design .meet-darren.is-shown .meet-darren-inner{opacity:1;transform:none}
+.site-design .meet-darren-photo{position:relative;width:104px;height:104px;display:grid;place-items:center}
+.site-design .meet-darren-photo::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#1a7f99,#7cc4d4,#1a7f99 60%,#cfe7ee,#1a7f99);animation:meetDarrenRing 9s linear infinite}
+.site-design .meet-darren-photo img{position:relative;width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid #fff}
+@keyframes meetDarrenRing{to{transform:rotate(360deg)}}
+.site-design .meet-darren-eyebrow{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#1a7f99;margin-bottom:6px}
+.site-design .meet-darren-copy h2{margin:0 0 6px;font-size:clamp(26px,3vw,36px);line-height:1.15;color:#1c2333}
+.site-design .meet-darren-copy h2 em{font-style:normal;color:var(--action-teal)}
+.site-design .meet-darren-copy p{margin:0;color:#526676;font-size:15px}
+.site-design .meet-darren-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.site-design .meet-darren-actions .design-primary{background:var(--action-teal);color:#fff}
+.site-design .meet-darren-actions .design-primary:hover{background:var(--action-teal-hover)}
+.site-design .meet-darren-book{color:var(--action-teal);border-color:var(--action-teal);background:#fff;font:inherit;font-weight:550;cursor:pointer}
+.site-design .meet-darren-book:hover{background:var(--action-teal);color:#fff}
+.site-design .meet-darren-actions>*{transition:transform .2s,box-shadow .2s,background .2s,color .2s}
+.site-design .meet-darren-actions>*:hover{transform:translateY(-1px);box-shadow:0 8px 20px #1a7f9926}
+@media (max-width:760px){.site-design .meet-darren{padding:34px 0}.site-design .meet-darren-inner{grid-template-columns:1fr;justify-items:center;text-align:center;gap:16px}.site-design .meet-darren-actions{justify-content:center;width:100%}.site-design .meet-darren-actions>*{flex:1 1 100%;justify-content:center}}
+@media (prefers-reduced-motion:reduce){.site-design .meet-darren-inner{opacity:1;transform:none;transition:none}.site-design .meet-darren-photo::before{animation:none}.site-design .meet-darren-actions>*:hover{transform:none}}
+
+/* 28 Nov 2026 (Max): once the page scrolls (.nav-floating, from Nav.tsx and
+   site-navigation.js), the full-width header contracts into a centered,
+   frosted floating bar with a soft shadow and tighter links. The header keeps
+   the same total height (padding makes up the difference), so nothing on the
+   page jumps when it changes. The open mobile menu keeps the full-width bar. */
+.site-design nav.nav{transition:padding .3s cubic-bezier(.16,1,.3,1),background-color .3s cubic-bezier(.16,1,.3,1),border-color .3s cubic-bezier(.16,1,.3,1),box-shadow .3s cubic-bezier(.16,1,.3,1)}
+.site-design nav.nav .nav-inner{border:1px solid transparent;border-radius:0;transition:width .3s cubic-bezier(.16,1,.3,1),height .3s cubic-bezier(.16,1,.3,1),padding .3s cubic-bezier(.16,1,.3,1),background-color .3s cubic-bezier(.16,1,.3,1),border-color .3s cubic-bezier(.16,1,.3,1),border-radius .3s cubic-bezier(.16,1,.3,1),box-shadow .3s cubic-bezier(.16,1,.3,1)}
+.site-design nav.nav .nav-links,.site-design nav.nav .nav-link{transition:gap .3s cubic-bezier(.4,0,.2,1),font-size .3s cubic-bezier(.4,0,.2,1),color .2s}
+.site-design nav.nav.nav-floating:not(.nav-menu-open){background:transparent;border-bottom-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding-block:10px}
+.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{width:min(1000px,calc(100% - 32px));height:60px;padding:0 10px 0 18px;background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-color:#e1e8ed;border-radius:12px;box-shadow:0 14px 32px -20px rgba(34,61,85,.5)}
+.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-links{gap:18px}
+.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-link{font-size:15px}
+@media (max-width:768px){.site-design nav.nav.nav-floating:not(.nav-menu-open){padding-block:8px}.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{height:56px;width:calc(100% - 20px);padding:0 8px 0 12px}}
+@media (prefers-reduced-motion:reduce){.site-design nav.nav,.site-design nav.nav .nav-inner,.site-design nav.nav .nav-links,.site-design nav.nav .nav-link{transition:none}}

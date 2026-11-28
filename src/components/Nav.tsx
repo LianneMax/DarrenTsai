@@ -37,6 +37,9 @@ const CALCULATORS = [
   { href: '/realestateinvesting/', label: 'Investing Guide' },
 ];
 
+/** Pixels scrolled before the header turns into the floating bar. */
+const FLOAT_AT = 40;
+
 export default function Nav({ onOpenContact, alwaysSolid = false, landing = false }: Props) {
   // Read the scroll position at mount: on the homepage the nav is pre-rendered,
   // so a visitor may have scrolled before React loads, and the transparent
@@ -60,8 +63,13 @@ export default function Nav({ onOpenContact, alwaysSolid = false, landing = fals
     return () => document.removeEventListener('mousedown', handleClick);
   }, [calcOpen]);
 
+  // 28 Nov 2026 (Max): once the page scrolls, the header contracts into a
+  // centered floating bar (site-design.css, .nav-floating). Same threshold as
+  // public/site-navigation.js uses on the static pages.
+  const [floating, setFloating] = useState(() => typeof window !== 'undefined' && window.scrollY > FLOAT_AT);
+
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 60);
+    const handleScroll = () => { setScrolled(window.scrollY > 60); setFloating(window.scrollY > FLOAT_AT); };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
@@ -106,7 +114,7 @@ export default function Nav({ onOpenContact, alwaysSolid = false, landing = fals
 
   return (
     <>
-      <nav className={`nav${scrolled || alwaysSolid ? ' nav-scrolled' : ''}${menuOpen ? ' nav-menu-open' : ''}${landing ? ' nav-landing' : ''}`}>
+      <nav className={`nav${scrolled || alwaysSolid ? ' nav-scrolled' : ''}${floating ? ' nav-floating' : ''}${menuOpen ? ' nav-menu-open' : ''}${landing ? ' nav-landing' : ''}`}>
         <div className="nav-inner container">
 
           <a href="/" className="nav-logo">
@@ -159,7 +167,6 @@ export default function Nav({ onOpenContact, alwaysSolid = false, landing = fals
             </>}
             {/* One personal-contact action, always the screened booking flow. */}
             <button onClick={handleContactClick} className="btn btn-teal btn-sm" data-early="nav-contact">Book a Call</button>
-            {!landing && <a href="/home-equity/" className="btn btn-outline-teal btn-sm">Explore my options</a>}
           </div>
 
           {/* Hamburger button — mobile only */}
