@@ -88,6 +88,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  /* clip, not hidden (29 Nov 2026): overflow-x:hidden made <body> a scroll
+     container, so the sticky header on /legal/ and /privacy-policy/ scrolled
+     away with the page. clip still stops sideways scrolling without that.
+     Browsers without clip keep the line above. Same as body.site-design. */
+  overflow-x: clip;
 }
 
 img, svg {
