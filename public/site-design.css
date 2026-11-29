@@ -190,14 +190,12 @@ body.site-design{font-size:1rem}
 
 /* 28 Nov 2026 (Max): Darren's own segment between "A clearer path forward."
    and the home equity options. Fades up once when it scrolls into view; the
-   photo ring turns slowly; nothing moves with reduced motion. */
-.site-design .meet-darren{background:linear-gradient(120deg,#eef6f8 0%,#f7fafb 55%,#eef6f8 100%);border-block:1px solid #e1eaef;padding:44px 0}
+   nothing moves with reduced motion. */
+.site-design .meet-darren{background:#f2f6f8;border-block:1px solid #466a7a;padding:44px 0}
 .site-design .meet-darren-inner{display:grid;grid-template-columns:auto 1fr auto;gap:28px;align-items:center;opacity:0;transform:translateY(16px);transition:opacity .7s ease,transform .7s ease}
 .site-design .meet-darren.is-shown .meet-darren-inner{opacity:1;transform:none}
 .site-design .meet-darren-photo{position:relative;width:104px;height:104px;display:grid;place-items:center}
-.site-design .meet-darren-photo::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#1a7f99,#7cc4d4,#1a7f99 60%,#cfe7ee,#1a7f99);animation:meetDarrenRing 9s linear infinite}
-.site-design .meet-darren-photo img{position:relative;width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid #fff}
-@keyframes meetDarrenRing{to{transform:rotate(360deg)}}
+.site-design .meet-darren-photo img{width:96px;height:96px;border-radius:50%;object-fit:cover}
 .site-design .meet-darren-eyebrow{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#1a7f99;margin-bottom:6px}
 .site-design .meet-darren-copy h2{margin:0 0 6px;font-size:clamp(26px,3vw,36px);line-height:1.15;color:#1c2333}
 .site-design .meet-darren-copy h2 em{font-style:normal;color:var(--action-teal)}
@@ -210,7 +208,7 @@ body.site-design{font-size:1rem}
 .site-design .meet-darren-actions>*{transition:transform .2s,box-shadow .2s,background .2s,color .2s}
 .site-design .meet-darren-actions>*:hover{transform:translateY(-1px);box-shadow:0 8px 20px #1a7f9926}
 @media (max-width:760px){.site-design .meet-darren{padding:34px 0}.site-design .meet-darren-inner{grid-template-columns:1fr;justify-items:center;text-align:center;gap:16px}.site-design .meet-darren-actions{justify-content:center;width:100%}.site-design .meet-darren-actions>*{flex:1 1 100%;justify-content:center}}
-@media (prefers-reduced-motion:reduce){.site-design .meet-darren-inner{opacity:1;transform:none;transition:none}.site-design .meet-darren-photo::before{animation:none}.site-design .meet-darren-actions>*:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){.site-design .meet-darren-inner{opacity:1;transform:none;transition:none}.site-design .meet-darren-actions>*:hover{transform:none}}
 
 /* 28 Nov 2026 (Max): once the page scrolls (.nav-floating, from Nav.tsx and
    site-navigation.js), the full-width header contracts into a centered,
@@ -224,5 +222,7 @@ body.site-design{font-size:1rem}
 .site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{width:min(1000px,calc(100% - 32px));height:60px;padding:0 10px 0 18px;background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-color:#e1e8ed;border-radius:12px;box-shadow:0 14px 32px -20px rgba(34,61,85,.5)}
 .site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-links{gap:18px}
 .site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-link{font-size:15px}
+/* Tablet: the normal bar is 72px tall here, so the floating one is 52px plus 10px above and below. */
+@media (min-width:769px) and (max-width:1024px){.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{height:52px}}
 @media (max-width:768px){.site-design nav.nav.nav-floating:not(.nav-menu-open){padding-block:8px}.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{height:56px;width:calc(100% - 20px);padding:0 8px 0 12px}}
 @media (prefers-reduced-motion:reduce){.site-design nav.nav,.site-design nav.nav .nav-inner,.site-design nav.nav .nav-links,.site-design nav.nav .nav-link{transition:none}}

@@ -81,10 +81,13 @@ export default function Nav({ onOpenContact, alwaysSolid = false, landing = fals
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Prevent body scroll when menu is open
+  // Prevent page scroll when the menu is open. Locked on <html>, not <body>:
+  // overflow:hidden on body turns it into the header's scroll container, so the
+  // sticky header stopped sticking and scrolled off screen when the menu opened
+  // (seen at tablet width, 29 Nov 2026).
   useEffect(() => {
-    document.body.style.overflow = menuOpen ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    document.documentElement.style.overflow = menuOpen ? 'hidden' : '';
+    return () => { document.documentElement.style.overflow = ''; };
   }, [menuOpen]);
 
   // The same Nav renders on the homepage and on /mortgage-calculator/, where
