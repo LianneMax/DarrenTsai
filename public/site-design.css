@@ -226,3 +226,14 @@ body.site-design{font-size:1rem}
 @media (min-width:769px) and (max-width:1024px){.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{height:52px}}
 @media (max-width:768px){.site-design nav.nav.nav-floating:not(.nav-menu-open){padding-block:8px}.site-design nav.nav.nav-floating:not(.nav-menu-open) .nav-inner{height:56px;width:calc(100% - 20px);padding:0 8px 0 12px}}
 @media (prefers-reduced-motion:reduce){.site-design nav.nav,.site-design nav.nav .nav-inner,.site-design nav.nav .nav-links,.site-design nav.nav .nav-link{transition:none}}
+
+/* 29 Nov 2026 (Max): on laptop windows (about 900 to 1200px wide) the two hero
+   buttons wrapped onto two rows. The text column gets a little more room and
+   the buttons a little less padding there, so they stay side by side. */
+@media (min-width:901px) and (max-width:1200px){
+  .site-design .home-hero{grid-template-columns:1.3fr 1fr;gap:40px}
+  .site-design .home-hero .hero-actions{gap:12px;flex-wrap:nowrap}
+  .site-design .home-hero .hero-actions>.design-primary.large{padding:14px 18px;font-size:16px;gap:12px}
+  .site-design .home-hero .hero-book{padding:7px 14px 7px 7px;gap:10px;min-height:54px}
+  .site-design .home-hero .hero-book img{width:34px;height:34px}
+}
