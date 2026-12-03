@@ -14,7 +14,7 @@
 // Rules from Max's and Darren's reviews (1-3 Dec 2026), kept the same in all:
 // - The call is a regular phone call, never Google Meet (Darren, 2 Dec).
 //   Darren calls from his CallRail number, written out in full
-//   (CALL_FROM_DISPLAY; (714) 887-5432, the site number, is not a CallRail number, so the
+//   (CALL_FROM_DISPLAY; (714) 887-5432, the site's fallback number, is not a CallRail number, so the
 //   CallRail app cannot call out from it). The emails invite a TEXT to that
 //   number, which CallRail answers with a compliant auto-reply.
 // - Every email offers "Pick a new one here" as a link (the missed-call email
@@ -60,11 +60,46 @@ function when(a: Appointment) {
 const leadPhone = (phone?: string) => (phone && phone.trim() ? escapeHtml(phone.trim()) : "the number you gave me");
 
 /**
- * How the call happens: a regular phone call from Darren's CallRail number
- * (Darren, 2 Dec 2026: no Google Meet anywhere, stick to regular calls).
+ * How the call happens. THE ONE SWITCH for Darren's answer to Max (4 Dec
+ * 2026: "do you usually call their phone or hop onto the gmeet?"):
+ *   "phone" a regular phone call from Darren's CallRail number (Darren,
+ *           2 Dec 2026: no Google Meet anywhere, stick to regular calls);
+ *   "meet"  join the Google Meet from the calendar invite, and Darren phones
+ *           only if they are not there (Max's view, 4 Dec).
+ * Every booking email reads it through callFromLine and missedLine.
  */
-export const callFromLine = (a: Pick<Appointment, "phone">, top = 16) =>
-  para(`I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>, so please save my number.`, top);
+export type CallMethod = "phone" | "meet";
+export const CALL_METHOD: CallMethod = "phone";
+
+export const callFromLine = (a: Pick<Appointment, "phone">, top = 16, method: CallMethod = CALL_METHOD) =>
+  method === "meet"
+    ? para(`Join with the Google Meet link in your calendar invite. If you can't join, I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>, so please save my number.`, top)
+    : para(`I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>, so please save my number.`, top);
+
+const missedLine = (a: Appointment, w: { pacificTime: string; yours: string }, method: CallMethod = CALL_METHOD) =>
+  method === "meet"
+    ? para(`I was on our Google Meet at ${w.pacificTime}${w.yours} and tried you at ${leadPhone(a.phone)}, but missed you. No problem, things come up.`)
+    : para(`I called you at ${w.pacificTime}${w.yours} for our appointment and missed you at ${leadPhone(a.phone)}. No problem, things come up.`);
+
+/**
+ * The lead's time zone from their property state, for "(9:00 AM your time)".
+ * One zone per state, the one most of it uses; unknown states read Pacific.
+ */
+const STATE_ZONES: Record<string, string> = {
+  AL: "America/Chicago", AK: "America/Anchorage", AZ: "America/Phoenix", AR: "America/Chicago", CA: PACIFIC,
+  CO: "America/Denver", CT: "America/New_York", DE: "America/New_York", DC: "America/New_York", FL: "America/New_York",
+  GA: "America/New_York", HI: "Pacific/Honolulu", ID: "America/Boise", IL: "America/Chicago", IN: "America/Indiana/Indianapolis",
+  IA: "America/Chicago", KS: "America/Chicago", KY: "America/New_York", LA: "America/Chicago", ME: "America/New_York",
+  MD: "America/New_York", MA: "America/New_York", MI: "America/Detroit", MN: "America/Chicago", MS: "America/Chicago",
+  MO: "America/Chicago", MT: "America/Denver", NE: "America/Chicago", NV: PACIFIC, NH: "America/New_York",
+  NJ: "America/New_York", NM: "America/Denver", NY: "America/New_York", NC: "America/New_York", ND: "America/Chicago",
+  OH: "America/New_York", OK: "America/Chicago", OR: PACIFIC, PA: "America/New_York", RI: "America/New_York",
+  SC: "America/New_York", SD: "America/Chicago", TN: "America/Chicago", TX: "America/Chicago", UT: "America/Denver",
+  VT: "America/New_York", VA: "America/New_York", WA: PACIFIC, WV: "America/New_York", WI: "America/Chicago", WY: "America/Denver",
+};
+export function stateTimeZone(state?: string) {
+  return STATE_ZONES[String(state || "").trim().toUpperCase()] || PACIFIC;
+}
 
 /** The line under the booking emails: reply, or text Darren (his CallRail number auto-replies). */
 export const textLine = (top = 18) =>
@@ -155,7 +190,7 @@ export function buildMissedHtml(a: Appointment) {
     preheader: "I called for our appointment and missed you. Pick a time that works better.",
     headline: "I missed you",
     blocks: [
-      para(`I called you at ${w.pacificTime}${w.yours} for our appointment and missed you at ${leadPhone(a.phone)}. No problem, things come up.`),
+      missedLine(a, w),
       para(`<a href="${RESCHEDULE_URL}" style="${LINK}">Pick a time that works better</a> and we'll go over your numbers then.`),
       button("Pick a new time", RESCHEDULE_URL, 18),
       para(`Or reply with a good time and the best number to reach you, or text me now at <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>.`, 18),

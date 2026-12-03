@@ -1536,13 +1536,13 @@ function syncEmailOptOuts(ss) {
   }
 }
 
-function postGuide(ss, name, urlProp, keyProp, body, data) {
+function postGuide(ss, name, urlProp, keyProp, body, data, urlOverride) {
   const props = PropertiesService.getScriptProperties();
   if (leadEmailUnsubscribed(ss, body.email)) {
     recordEmailOptOut(body.email);
     return { outcome: 'skipped', detail: name + ': recipient opted out in Sheet' };
   }
-  const url = props.getProperty(urlProp);
+  const url = urlOverride || props.getProperty(urlProp);
   const key = props.getProperty(keyProp);
   if (!url || !key) {
     logDebug(ss, name + ': ' + urlProp + '/KEY not set', body.email);
@@ -2838,6 +2838,8 @@ function processFollowUps() {
       catch (err) { logDebug(ss, 'HubSpot task needs review: ' + err.toString(), ''); }
       try { processHubSpotBookings(ss); }
       catch (err) { logDebug(ss, 'HubSpot booking tracker needs review: ' + err.toString(), ''); }
+      try { processBookedCalls(ss); }
+      catch (err) { logDebug(ss, 'Booked-call emails need review: ' + err.toString(), ''); }
       try { processHubSpotLeadStatus(ss); }
       catch (err) { logDebug(ss, 'HubSpot Lead Status needs review: ' + err.toString(), ''); }
       try { processHubSpotFundedDeals(ss); }
@@ -3202,11 +3204,15 @@ function processHubSpotBookings(ss) {
       continue;
     }
     const got = hubspotApi(config, 'get', '/crm/v3/objects/contacts/' + encodeURIComponent(contactId) +
-      '?properties=lifecyclestage,rdt_test_lead,firstname,lastname,email');
+      '?properties=lifecyclestage,rdt_test_lead,firstname,lastname,email,phone,mobilephone,state');
     if (got.code !== 200) { logDebug(ss, 'HubSpot booking contact read HTTP ' + got.code + ', will retry', ''); break; }
     const p = got.json.properties || {};
     const name = [p.firstname, p.lastname].join(' ');
-    if (String(p.rdt_test_lead || '').toLowerCase() === 'yes' || /\bTEST\b/.test(name) || /\bTEST\b/.test(subject)) {
+    const isTest = String(p.rdt_test_lead || '').toLowerCase() === 'yes' || /\bTEST\b/.test(name) || /\bTEST\b/.test(subject);
+    // Booked-call emails (4 Dec 2026). Their own tab; a problem there can never change this row.
+    try { bookedCallsFromTracker(ss, config, kind, String(email.id), at, subject, contactId, p, isTest); }
+    catch (err) { logDebug(ss, 'Booked-call emails need review: ' + err.toString(), String(p.email || '')); }
+    if (isTest) {
       row[4] = 'skipped-test';
       appendSafeRow(sheet, row);
       if (!isNaN(at)) cursor = Math.max(cursor, at);
@@ -3245,6 +3251,329 @@ function processHubSpotBookings(ss) {
   }
   // Re-read the newest minute next time; the Email ID column stops repeats.
   props.setProperty('HUBSPOT_BOOKINGS_SINCE', String(Math.max(since, cursor - 60 * 1000)));
+}
+
+// ── Booked-call emails (4 Dec 2026) ──────────────────────────────────────────
+//
+// WHY. Booked leads miss Darren's call (Helmut, 30 Nov). The plan (vault,
+// Booked Call Follow-up Workflow) is four emails around each booking, plus a
+// HubSpot record of whether the lead confirmed and showed.
+//
+// HOW. The booking tracker above already reads Google's "Appointment booked"
+// and cancellation emails logged in HubSpot. For each booking it adds a row to
+// the "Booked Calls" tab (bookedCallsFromTracker). processBookedCalls then
+// works each row through, one touch per row per run:
+//   Booked    at once (skipped when the call is under 15 minutes away);
+//   Reminder  24 h before, with Confirm my call; only when booked more than a
+//             day ahead (the reminder stops 3 h before the call);
+//   Hour      1 h before; only when booked more than 2 h ahead;
+//   Confirm   3 h before, when the reminder went out: the Confirm my call click
+//             (saved by /api/confirm-call) becomes a HubSpot note, or Darren
+//             gets a task when the lead has not confirmed;
+//   Outcome   20 min after the start, from the calls HubSpot logged on the
+//             contact around the booked time: a call of 2+ minutes = showed
+//             (note); only shorter outbound calls = no answer, so the missed-
+//             call email goes out (note); no call by 60 min = outcome needed
+//             (note). Never an automatic no-show.
+// Newest booking wins (Max, 1 Dec): a second booking by the same contact
+// stops the older one's emails, and Darren gets a task to cancel the old slot
+// if it is still on his calendar (Google appointment pages cannot limit a
+// person to one booking, and we have no access to his calendar). Google's
+// cancellation email stops that booking's emails.
+//
+// SAFETY. Each email is keyed "<booking id>-<touch>" (Resend idempotency key),
+// claimed on the row before the POST, and an unknown result becomes
+// needs-review with an alert, never a blind resend. Opt-outs are honoured by
+// postGuide and the sender. Notes and tasks are claimed the same way.
+//
+// SWITCH. Script Property BOOKED_EMAILS_ENABLED: unset = off (nothing queued),
+// 'test' = TEST contacts only, 'true' = every booking. Uses the tracker's
+// Service Key (HUBSPOT_PRIVATE_APP_TOKEN) and the confirmation sender's key.
+const BOOKED_CALLS_TAB = 'Booked Calls';
+const BOOKED_CALLS_HEADERS = ['Booking ID', 'Booked At', 'Contact ID', 'Email', 'First Name', 'Phone', 'State', 'Call Start',
+  'Status', 'Booked', 'Reminder', 'Hour', 'Confirm', 'Outcome', 'Detail'];
+const BC = { id: 1, bookedAt: 2, contact: 3, email: 4, first: 5, phone: 6, state: 7, start: 8, status: 9,
+  booked: 10, reminder: 11, hour: 12, confirm: 13, outcome: 14, detail: 15 };
+const BOOKED_CALL_TOUCHES = ['booked', 'reminder', 'confirm', 'hour', 'outcome'];
+const BOOKED_CALLS_PER_RUN = 5;
+const MIN_MS = 60 * 1000;
+const HOUR_MS = 60 * MIN_MS;
+const BOOKED_CALL_TALKED_MS = 2 * MIN_MS;
+const BOOKED_CALL_ZONES = { PST: -8, PDT: -7, MST: -7, MDT: -6, CST: -6, CDT: -5, EST: -5, EDT: -4, HST: -10, AKST: -9, AKDT: -8 };
+const BOOKED_CALL_MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+
+function bookedEmailsMode() {
+  const v = String(PropertiesService.getScriptProperties().getProperty('BOOKED_EMAILS_ENABLED') || '').trim().toLowerCase();
+  return v === 'true' || v === 'test' ? v : '';
+}
+
+/**
+ * The call start (epoch ms) from Google's subject, NaN if it cannot be read. Pure.
+ * "... @ Mon Nov 30, 2026 10am - 10:15am (PST) (Darren Tsai)"
+ */
+function bookedCallStart(subject) {
+  const m = String(subject || '').match(/@\s*[A-Za-z]{3},?\s+([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b[^(]*\(\s*([A-Z]{3,4})\s*\)/i);
+  if (!m) return NaN;
+  const month = BOOKED_CALL_MONTHS[m[1].charAt(0).toUpperCase() + m[1].slice(1, 3).toLowerCase()];
+  const offset = BOOKED_CALL_ZONES[m[7].toUpperCase()];
+  if (month === undefined || offset === undefined) return NaN;
+  let hour = Number(m[4]) % 12;
+  if (m[6].toLowerCase() === 'pm') hour += 12;
+  return Date.UTC(Number(m[3]), month, Number(m[2]), hour - offset, Number(m[5] || 0));
+}
+
+/**
+ * Whether one touch is 'due', still to 'wait', or not needed ('na'). Pure.
+ * r: { bookedAt, start, reminder } (ms, ms, the Reminder cell).
+ */
+function bookedCallTouch(touch, r, now) {
+  const lead = r.start - r.bookedAt;
+  if (touch === 'booked') return r.start - now > 15 * MIN_MS ? 'due' : 'na';
+  if (touch === 'reminder') {
+    if (lead <= 24 * HOUR_MS || now >= r.start - 3 * HOUR_MS) return 'na';
+    return now >= r.start - 24 * HOUR_MS ? 'due' : 'wait';
+  }
+  if (touch === 'hour') {
+    if (lead <= 2 * HOUR_MS || now >= r.start - 10 * MIN_MS) return 'na';
+    return now >= r.start - HOUR_MS ? 'due' : 'wait';
+  }
+  if (touch === 'confirm') {
+    if (!/^sent\b/.test(String(r.reminder || ''))) return r.reminder && !/^sending\b/.test(String(r.reminder)) ? 'na' : 'wait';
+    if (now >= r.start) return 'na';
+    return now >= r.start - 3 * HOUR_MS ? 'due' : 'wait';
+  }
+  if (touch === 'outcome') return now >= r.start + 20 * MIN_MS ? 'due' : 'wait';
+  return 'na';
+}
+
+/**
+ * What the calls around the booked time say. Pure.
+ * calls: [{ at, direction, durationMs }]. Returns 'showed', 'missed', 'wait' or 'unknown'.
+ */
+function bookedCallOutcome(calls, start, now) {
+  const near = (calls || []).filter(function (c) { return c.at >= start - 15 * MIN_MS && c.at <= start + 45 * MIN_MS; });
+  if (near.some(function (c) { return c.durationMs >= BOOKED_CALL_TALKED_MS; })) return 'showed';
+  if (near.some(function (c) { return String(c.direction).toUpperCase() === 'OUTBOUND'; })) return 'missed';
+  return now >= start + HOUR_MS ? 'unknown' : 'wait';
+}
+
+function bookedCallsSheet(ss) {
+  let sheet = ss.getSheetByName(BOOKED_CALLS_TAB);
+  if (!sheet) { sheet = ss.insertSheet(BOOKED_CALLS_TAB); appendSafeRow(sheet, BOOKED_CALLS_HEADERS); }
+  return sheet;
+}
+
+function bookedCallRows(sheet) {
+  return sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, BOOKED_CALLS_HEADERS.length).getValues() : [];
+}
+
+const isoOf = function (v) { return v instanceof Date ? v.toISOString() : String(v || ''); };
+
+/** Called by the booking tracker for every booking or cancellation email it reads. */
+function bookedCallsFromTracker(ss, config, kind, emailId, bookedAtMs, subject, contactId, p, isTest) {
+  const mode = bookedEmailsMode();
+  if (!mode || (mode === 'test' && !isTest)) return;
+  const sheet = bookedCallsSheet(ss);
+  const rows = bookedCallRows(sheet);
+  if (rows.some(function (r) { return String(r[BC.id - 1]) === emailId; })) return;
+  const start = bookedCallStart(subject);
+
+  if (kind === 'canceled') {
+    rows.forEach(function (r, i) {
+      if (String(r[BC.contact - 1]) !== String(contactId) || String(r[BC.status - 1]) !== 'active') return;
+      if (!isNaN(start) && Date.parse(isoOf(r[BC.start - 1])) !== start) return;
+      sheet.getRange(i + 2, BC.status, 1, 1).setValues([['cancelled']]);
+      sheet.getRange(i + 2, BC.detail, 1, 1).setValues([['Google cancellation email ' + emailId]]);
+    });
+    return;
+  }
+
+  const firstName = String(p.firstname || '').trim();
+  const row = [emailId, isNaN(bookedAtMs) ? new Date().toISOString() : new Date(bookedAtMs).toISOString(), String(contactId),
+    String(p.email || '').trim(), firstName, String(p.phone || p.mobilephone || '').trim(), String(p.state || '').trim(),
+    isNaN(start) ? '' : new Date(start).toISOString(), 'active', '', '', '', '', '', ''];
+  if (isNaN(start)) { row[BC.status - 1] = 'needs-review'; row[BC.detail - 1] = 'Call time not readable from: ' + String(subject).slice(0, 150); }
+  else if (start < Date.now()) { row[BC.status - 1] = 'past'; }
+  else if (!row[BC.email - 1]) { row[BC.status - 1] = 'needs-review'; row[BC.detail - 1] = 'Contact has no email'; }
+
+  // Newest booking wins. The same time booked again is just a repeat email.
+  let older = [];
+  if (row[BC.status - 1] === 'active') {
+    rows.forEach(function (r, i) {
+      if (String(r[BC.contact - 1]) !== String(contactId) || String(r[BC.status - 1]) !== 'active') return;
+      older.push({ index: i + 2, start: Date.parse(isoOf(r[BC.start - 1])) });
+    });
+    if (older.some(function (o) { return o.start === start; })) return;
+  }
+  appendSafeRow(sheet, row);
+  if (row[BC.status - 1] !== 'active') return;
+  PropertiesService.getScriptProperties().setProperty('BOOKED_CALLS_OPEN', '1');
+  older.forEach(function (o) {
+    sheet.getRange(o.index, BC.status, 1, 1).setValues([['superseded']]);
+    sheet.getRange(o.index, BC.detail, 1, 1).setValues([['Newer booking ' + emailId + '; Darren tasked to cancel this slot']]);
+    if (o.start > Date.now()) {
+      const who = [p.firstname, p.lastname].join(' ').trim() || String(p.email || 'This lead');
+      bookedCallTask(config, contactId, 'Booked twice: cancel ' + who + "'s older slot",
+        who + ' booked a new call for ' + bookedCallWhen(start) + ' Pacific. Their older booking, ' + bookedCallWhen(o.start) +
+        ' Pacific, may still be on your calendar: cancel it if they did not. Emails now follow the new time only.');
+    }
+  });
+}
+
+/** "Mon, Nov 30, 10:00 AM" in Pacific. */
+function bookedCallWhen(ms) {
+  return Utilities.formatDate(new Date(ms), 'America/Los_Angeles', 'EEE, MMM d, h:mm a');
+}
+
+function bookedCallNote(config, contactId, body) {
+  const res = hubspotApi(config, 'post', '/crm/v3/objects/notes', {
+    properties: { hs_note_body: body, hs_timestamp: new Date().toISOString(), hubspot_owner_id: config.owner },
+    associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
+  });
+  return res.code === 201 ? 'note added' : 'note HTTP ' + res.code;
+}
+
+function bookedCallTask(config, contactId, subject, body) {
+  const res = hubspotApi(config, 'post', '/crm/v3/objects/tasks', { properties: {
+    hs_task_subject: subject, hs_task_body: body, hs_task_status: 'NOT_STARTED', hs_task_priority: 'HIGH', hs_task_type: 'TODO',
+    hs_timestamp: new Date().toISOString(), hubspot_owner_id: config.owner,
+  }, associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 204 }] }] });
+  return res.code === 201 ? 'task created' : 'task HTTP ' + res.code;
+}
+
+/** Calls HubSpot logged on the contact around the booked time. Throws on API errors. */
+function bookedCallCalls(config, contactId, start) {
+  const res = hubspotApi(config, 'post', '/crm/v3/objects/calls/search', {
+    filterGroups: [{ filters: [
+      { propertyName: 'associations.contact', operator: 'EQ', value: String(contactId) },
+      { propertyName: 'hs_timestamp', operator: 'GTE', value: String(start - 15 * MIN_MS) },
+      { propertyName: 'hs_timestamp', operator: 'LTE', value: String(start + 45 * MIN_MS) },
+    ] }],
+    properties: ['hs_timestamp', 'hs_call_direction', 'hs_call_duration'], limit: 20,
+  });
+  if (res.code !== 200) throw new Error('call search HTTP ' + res.code);
+  return (res.json.results || []).map(function (c) {
+    const q = c.properties || {};
+    return { at: Date.parse(String(q.hs_timestamp || '')), direction: String(q.hs_call_direction || ''), durationMs: Number(q.hs_call_duration || 0) };
+  });
+}
+
+function bookedCallSenderUrl(path) {
+  const base = String(PropertiesService.getScriptProperties().getProperty('NETLIFY_CONTACT_CONFIRM_URL') || '');
+  return base ? base.replace('/send-contact-confirmation', path) : '';
+}
+
+/** Send one email touch. Returns the cell value to store. */
+function sendBookedCallEmail(ss, r, kind, startedAt) {
+  const body = { kind: kind, email: String(r[BC.email - 1]), firstName: String(r[BC.first - 1]), phone: String(r[BC.phone - 1]),
+    state: String(r[BC.state - 1]), callStart: isoOf(r[BC.start - 1]), bookingId: String(r[BC.id - 1]) };
+  const data = { _delivery: { id: String(r[BC.id - 1]) + '-' + kind, jobs: { guide: { startedAt: startedAt, retrySafe: true } } } };
+  const url = bookedCallSenderUrl('/send-booking-email');
+  const result = postGuide(ss, 'sendBookingEmail', 'NETLIFY_CONTACT_CONFIRM_URL', 'NETLIFY_CONTACT_CONFIRM_KEY', body, data, url);
+  if (result.outcome === 'sent') return 'sent ' + new Date().toISOString();
+  if (result.outcome === 'skipped') return 'skipped ' + String(result.detail || '').slice(0, 120);
+  if (result.outcome === 'retry' && Date.now() - Date.parse(startedAt) < 22 * HOUR_MS) return 'sending ' + startedAt;
+  return 'needs-review ' + String(result.detail || '').slice(0, 200);
+}
+
+/** Whether the lead tapped Confirm my call. true / false; throws when the site cannot say. */
+function bookedCallConfirmed(bookingId) {
+  const props = PropertiesService.getScriptProperties();
+  const url = bookedCallSenderUrl('/confirm-call') + '?status=1&b=' + encodeURIComponent(bookingId);
+  const resp = UrlFetchApp.fetch(url, { method: 'get', headers: { 'x-api-key': String(props.getProperty('NETLIFY_CONTACT_CONFIRM_KEY') || '') }, muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) throw new Error('confirm status HTTP ' + resp.getResponseCode());
+  return JSON.parse(resp.getContentText()).confirmed === true;
+}
+
+function processBookedCalls(ss) {
+  // An idle minute touches no Sheet: the flag is set only while a booking is active.
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('BOOKED_CALLS_OPEN')) return;
+  const sheet = ss.getSheetByName(BOOKED_CALLS_TAB);
+  const rows = sheet ? bookedCallRows(sheet) : [];
+  if (!rows.some(function (r) { return String(r[BC.status - 1]) === 'active'; })) { props.deleteProperty('BOOKED_CALLS_OPEN'); return; }
+  const token = String(props.getProperty('HUBSPOT_PRIVATE_APP_TOKEN') || '').trim();
+  const config = { token: token, owner: String(props.getProperty('HUBSPOT_TASK_OWNER_ID') || '').trim() || HUBSPOT_TASK_OWNER_DEFAULT };
+  let done = 0;
+  for (let i = 0; i < rows.length && done < BOOKED_CALLS_PER_RUN; i++) {
+    const r = rows[i];
+    if (String(r[BC.status - 1]) !== 'active') continue;
+    const rowIndex = i + 2;
+    const now = Date.now();
+    const info = { bookedAt: Date.parse(isoOf(r[BC.bookedAt - 1])), start: Date.parse(isoOf(r[BC.start - 1])), reminder: String(r[BC.reminder - 1] || '') };
+    const set = function (col, value) { r[col - 1] = value; sheet.getRange(rowIndex, col, 1, 1).setValues([[value]]); };
+    let touch = '';
+    for (let t = 0; t < BOOKED_CALL_TOUCHES.length; t++) {
+      const col = BC[BOOKED_CALL_TOUCHES[t]];
+      const cell = String(r[col - 1] || '');
+      if (cell && !/^sending\b/.test(cell)) continue;
+      info.reminder = String(r[BC.reminder - 1] || '');
+      const state = /^sending\b/.test(cell) ? 'due' : bookedCallTouch(BOOKED_CALL_TOUCHES[t], info, now);
+      if (state === 'na') { set(col, 'n/a'); continue; }
+      if (state === 'wait') break;
+      touch = BOOKED_CALL_TOUCHES[t];
+      break;
+    }
+    if (!touch) {
+      if (BOOKED_CALL_TOUCHES.every(function (t) { return String(r[BC[t] - 1] || ''); })) set(BC.status, 'done');
+      continue;
+    }
+    done++;
+    const col = BC[touch];
+    const contactId = String(r[BC.contact - 1]);
+    try {
+      if (touch === 'booked' || touch === 'reminder' || touch === 'hour') {
+        const prior = String(r[col - 1] || '');
+        const startedAt = /^sending /.test(prior) ? prior.slice(8) : new Date(now).toISOString();
+        // Claim before sending, so a crash can never send twice (same key on retry).
+        set(col, 'sending ' + startedAt);
+        SpreadsheetApp.flush();
+        const value = sendBookedCallEmail(ss, r, touch, startedAt);
+        set(col, value);
+        if (/^needs-review/.test(value)) alertFailure('Booked-call email needs review (' + touch + '): ' + value, String(r[BC.email - 1]));
+        continue;
+      }
+      if (!token) { logDebug(ss, 'Booked calls: no HubSpot key for ' + touch, ''); continue; }
+      if (touch === 'confirm') {
+        const confirmed = bookedCallConfirmed(String(r[BC.id - 1]));
+        set(col, 'claimed');
+        SpreadsheetApp.flush();
+        const who = String(r[BC.first - 1] || 'The lead');
+        const result = confirmed
+          ? bookedCallNote(config, contactId, 'Confirmed the call for ' + bookedCallWhen(info.start) + ' Pacific (tapped Confirm my call in the reminder email). Added automatically by the booked-call emails.')
+          : bookedCallTask(config, contactId, 'Not confirmed: ' + who + ', call ' + bookedCallWhen(info.start),
+            who + ' got the reminder email but has not tapped Confirm my call. Worth a quick check-in before the call. Added automatically by the booked-call emails.');
+        set(col, (confirmed ? 'confirmed; ' : 'not confirmed; ') + result);
+        continue;
+      }
+      // Outcome.
+      const outcome = bookedCallOutcome(bookedCallCalls(config, contactId, info.start), info.start, now);
+      if (outcome === 'wait') continue;
+      if (outcome === 'missed') {
+        const startedAt = new Date(now).toISOString();
+        set(col, 'sending ' + startedAt);
+        SpreadsheetApp.flush();
+        const value = sendBookedCallEmail(ss, r, 'missed', startedAt);
+        const note = bookedCallNote(config, contactId, 'No answer at the booked call time (' + bookedCallWhen(info.start) +
+          ' Pacific). Missed-call email: ' + value.split(' ')[0] + '. Added automatically by the booked-call emails.');
+        set(col, 'missed; email ' + value + '; ' + note);
+        if (/^needs-review/.test(value)) alertFailure('Missed-call email needs review: ' + value, String(r[BC.email - 1]));
+        continue;
+      }
+      set(col, 'claimed');
+      SpreadsheetApp.flush();
+      const note = outcome === 'showed'
+        ? bookedCallNote(config, contactId, 'Showed: a call of 2+ minutes was logged at the booked time (' + bookedCallWhen(info.start) + ' Pacific). Added automatically by the booked-call emails.')
+        : bookedCallNote(config, contactId, 'Outcome needed: no call was logged near the booked time (' + bookedCallWhen(info.start) +
+          ' Pacific), so no missed-call email was sent. Did they show? Added automatically by the booked-call emails.');
+      set(col, (outcome === 'showed' ? 'showed; ' : 'outcome needed; ') + note);
+    } catch (err) {
+      const cell = String(r[col - 1] || '');
+      // A read that failed before any claim is simply tried again next run.
+      if (/^(sending|claimed)/.test(cell)) set(col, 'needs-review ' + err.toString().slice(0, 200));
+      else logDebug(ss, 'Booked calls ' + touch + ' will retry: ' + err.toString(), '');
+    }
+  }
 }
 
 // ── Lead Status from logged calls (25 Nov 2026) ──────────────────────────────

@@ -18,7 +18,7 @@
 import { EMAIL_FONT, EMAIL_FONT_HEAD, escapeHtml } from "./guide-shared.mts";
 
 // Darren, 2 Dec 2026: every email uses his CallRail number (calls and texts
-// forward to his cell; CallRail can auto-reply to texts). The site keeps 887-5432.
+// forward to his cell; CallRail can auto-reply to texts). The site shows CallRail pool numbers once a visitor accepts cookies (887-5432 before that).
 export const PHONE_DISPLAY = "(714) 676-8170";
 export const PHONE_HREF = "tel:+17146768170";
 export const UNSUBSCRIBE_PLACEHOLDER = "mailto:darren@realdarrentsai.com?subject=Unsubscribe";
