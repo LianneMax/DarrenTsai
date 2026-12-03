@@ -61,4 +61,26 @@ describe('HubSpot answer fields', () => {
   it('caps a long search term', () => {
     expect(fields({ utm_term: 'x'.repeat(500) }).rdt_search_keyword).toHaveLength(200);
   });
+
+  // 3 Dec 2026 (Darren, via Max): first mortgage, LTV and equity as numbers.
+  it('sends the mortgage balance, LTV and equity as plain numbers', () => {
+    expect(fields({ homeValue: 900000, mortgageBalance: 190000, estimatedEquity: 710000, currentLtv: 21.111 })).toMatchObject({
+      rdt_mortgage_balance: '190000',
+      rdt_current_ltv: '21.11',
+      rdt_estimated_equity: '710000',
+    });
+  });
+
+  it('keeps a paid-off home at 0 and leaves the fields out when a form did not ask', () => {
+    expect(fields({ mortgageBalance: 0, estimatedEquity: 400000, currentLtv: 0 })).toMatchObject({ rdt_mortgage_balance: '0', rdt_current_ltv: '0' });
+    const r = fields({ source: 'dscr' });
+    for (const name of ['rdt_mortgage_balance', 'rdt_current_ltv', 'rdt_estimated_equity']) expect(r).not.toHaveProperty(name);
+  });
+
+  it('never writes text into a number field', () => {
+    const r = fields({ mortgageBalance: 'lots', currentLtv: 'NaN', estimatedEquity: '$1,250.50' });
+    expect(r).not.toHaveProperty('rdt_mortgage_balance');
+    expect(r).not.toHaveProperty('rdt_current_ltv');
+    expect(r.rdt_estimated_equity).toBe('1250.5');
+  });
 });
