@@ -3453,13 +3453,15 @@ function bookedCallTask(config, contactId, subject, body) {
 // Contact property "Call appointment stage" (Max, 4 Dec: "you could create the
 // field"). Best effort: a failed update never blocks an email, note or task.
 const BOOKED_CALL_STAGE_PROP = 'call_appointment_stage';
-const BOOKED_CALL_STAGES = ['booked', 'reminder_sent', 'confirmed', 'not_confirmed', 'showed', 'missed', 'outcome_needed', 'cancelled'];
+// Keys used here -> the dropdown's internal values (HubSpot made them the labels).
+const BOOKED_CALL_STAGES = { booked: 'Booked', reminder_sent: 'Reminder sent', confirmed: 'Confirmed', not_confirmed: 'Not confirmed',
+  showed: 'Showed', missed: 'Missed', outcome_needed: 'Outcome needed', cancelled: 'Cancelled' };
 
 function bookedCallStage(config, contactId, stage) {
-  if (!config || !config.token || !contactId || BOOKED_CALL_STAGES.indexOf(stage) < 0) return 'stage skipped';
+  if (!config || !config.token || !contactId || !BOOKED_CALL_STAGES[stage]) return 'stage skipped';
   try {
     const props = {};
-    props[BOOKED_CALL_STAGE_PROP] = stage;
+    props[BOOKED_CALL_STAGE_PROP] = BOOKED_CALL_STAGES[stage];
     const res = hubspotApi(config, 'patch', '/crm/v3/objects/contacts/' + encodeURIComponent(contactId), { properties: props });
     return res.code === 200 ? 'stage ' + stage : 'stage HTTP ' + res.code;
   } catch (err) {
