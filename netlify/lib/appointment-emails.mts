@@ -14,7 +14,7 @@
 // Rules from Max's and Darren's reviews (1-3 Dec 2026), kept the same in all:
 // - The call is a regular phone call, never Google Meet (Darren, 2 Dec).
 //   Darren calls from his CallRail number, written out in full
-//   (CALL_FROM_DISPLAY; (714) 887-5432 is not a CallRail number, so the
+//   (CALL_FROM_DISPLAY; (714) 887-5432, the site number, is not a CallRail number, so the
 //   CallRail app cannot call out from it). The emails invite a TEXT to that
 //   number, which CallRail answers with a compliant auto-reply.
 // - Every email offers "Pick a new one here" as a link (the missed-call email

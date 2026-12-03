@@ -17,8 +17,10 @@
 
 import { EMAIL_FONT, EMAIL_FONT_HEAD, escapeHtml } from "./guide-shared.mts";
 
-export const PHONE_DISPLAY = "(714) 887-5432";
-export const PHONE_HREF = "tel:+17148875432";
+// Darren, 2 Dec 2026: every email uses his CallRail number (calls and texts
+// forward to his cell; CallRail can auto-reply to texts). The site keeps 887-5432.
+export const PHONE_DISPLAY = "(714) 676-8170";
+export const PHONE_HREF = "tel:+17146768170";
 export const UNSUBSCRIBE_PLACEHOLDER = "mailto:darren@realdarrentsai.com?subject=Unsubscribe";
 /** The 320px headshot the site already serves, shown at 44px. */
 export const HEADSHOT_URL = "https://realdarrentsai.com/darren.jpg";
@@ -125,7 +127,7 @@ export function displayFirstName(raw?: string) {
 export const contactLine = (top = 14) => `
   <tr>
     <td class="pad" style="padding:${top}px 40px 0 40px;font-family:${FONT};font-size:14px;line-height:21px;mso-line-height-rule:exactly;color:${MUTED};">
-      Or reply to this email, or call me at <a href="${PHONE_HREF}" style="color:${TEAL};text-decoration:none;font-weight:600;">${PHONE_DISPLAY}</a>.
+      Or reply to this email, or call or text me at <a href="${PHONE_HREF}" style="color:${TEAL};text-decoration:none;font-weight:600;">${PHONE_DISPLAY}</a>.
     </td>
   </tr>`;
 

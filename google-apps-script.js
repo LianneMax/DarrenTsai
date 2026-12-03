@@ -1664,13 +1664,16 @@ function confirmationContext(data) {
   return '';
 }
 
-function sendContactConfirmation(ss, data) {
+function sendContactConfirmation(ss, data, fromQueue) {
   const context = confirmationContext(data);
   if (!context) return { outcome: 'skipped' };
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('NETLIFY_CONTACT_CONFIRM_URL') || !props.getProperty('NETLIFY_CONTACT_CONFIRM_KEY')) {
     return { outcome: 'skipped' };
   }
+  // Every confirmation's button opens Darren's calendar, so it waits to see
+  // whether the lead booked first (Max, 4 Dec 2026). See CONFIRM_HOLD below.
+  if (!fromQueue && confirmHoldConfig()) return holdConfirmation(ss, data);
   const body = {
     firstName: data.firstName || '',
     lastName: data.lastName || '',
@@ -1687,6 +1690,129 @@ function sendContactConfirmation(ss, data) {
     body.projectPurpose = data.projectPurpose || '';
   }
   return postGuide(ss, 'sendContactConfirmation', 'NETLIFY_CONTACT_CONFIRM_URL', 'NETLIFY_CONTACT_CONFIRM_KEY', body, data);
+}
+
+// ── Confirmation only for leads who have not booked (4 Dec 2026) ────────────
+//
+// WHY. The confirmation went out about a minute after the form, and its button
+// opens Darren's calendar. Qualified leads see that calendar right after the
+// form, and many book there and then; they still got "here's my calendar" and
+// could book a second slot. Max: send it only to leads with no Google booking.
+//
+// HOW. The guide job parks the confirmation on the "Confirmation Hold" tab for
+// CONFIRM_HOLD_MS. Then processConfirmationHolds looks the lead up in HubSpot:
+// a Google "Appointment booked" email logged on their contact means they
+// booked, and the confirmation is skipped (the booked-call emails take over).
+// Otherwise it is sent as before. Google's email reaches HubSpot within a
+// minute or two of the booking (Helmut, 28 Nov: booked 10:08, logged 10:08).
+//
+// The lead's follow-up row reports the guide job as skipped ("held"); this tab
+// holds the real outcome. If HubSpot cannot be read the hold waits and tries
+// again; after CONFIRM_HOLD_GIVE_UP_MS it sends anyway, since a missing email
+// is worse than a rare one to someone who booked. Off with
+// CONFIRM_HOLD_ENABLED = false (then sent at once, as before 4 Dec). Needs
+// the booking tracker's Service Key (HUBSPOT_PRIVATE_APP_TOKEN, sales-email-read).
+const CONFIRM_HOLD_TAB = 'Confirmation Hold';
+const CONFIRM_HOLD_HEADERS = ['Submission ID', 'Held At', 'Due At', 'Email', 'Payload', 'Status', 'Detail'];
+const CONFIRM_HOLD_MS = 15 * 60 * 1000;
+const CONFIRM_HOLD_GIVE_UP_MS = 2 * 60 * 60 * 1000;
+const CONFIRM_HOLD_PER_RUN = 5;
+
+function confirmHoldConfig() {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('CONFIRM_HOLD_ENABLED') || '').trim() === 'false') return null;
+  const token = String(props.getProperty('HUBSPOT_PRIVATE_APP_TOKEN') || '').trim();
+  return token ? { token: token } : null;
+}
+
+function holdConfirmation(ss, data) {
+  let sheet = ss.getSheetByName(CONFIRM_HOLD_TAB);
+  if (!sheet) { sheet = ss.insertSheet(CONFIRM_HOLD_TAB); appendSafeRow(sheet, CONFIRM_HOLD_HEADERS); }
+  const now = Date.now();
+  const id = (data._delivery && data._delivery.id) || data.submissionId || '';
+  // A crashed run retried by orphan recovery must not hold the same lead twice.
+  if (id && sheet.getLastRow() > 1 && sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().some(function (r) { return String(r[0]) === String(id); })) {
+    return { outcome: 'skipped', detail: 'sendContactConfirmation already held' };
+  }
+  appendSafeRow(sheet, [String(id), new Date(now).toISOString(), new Date(now + CONFIRM_HOLD_MS).toISOString(),
+    String(data.email || ''), JSON.stringify(data), 'held', '']);
+  PropertiesService.getScriptProperties().setProperty('CONFIRM_HOLD_OPEN', '1');
+  return { outcome: 'skipped', detail: 'sendContactConfirmation held until ' + new Date(now + CONFIRM_HOLD_MS).toISOString() + ' (sent only if no booking)' };
+}
+
+/**
+ * What to do with a held confirmation. Pure.
+ *   booked: true / false, or null when HubSpot could not be read.
+ * Returns 'wait', 'skip' or 'send'.
+ */
+function confirmHoldDecision(heldAtMs, now, booked) {
+  if (now - heldAtMs < CONFIRM_HOLD_MS) return 'wait';
+  if (booked === true) return 'skip';
+  if (booked === false) return 'send';
+  return now - heldAtMs >= CONFIRM_HOLD_GIVE_UP_MS ? 'send' : 'wait';
+}
+
+/** Whether HubSpot has a Google "Appointment booked" email on this lead's contact. Throws on API errors. */
+function hubspotLeadBooked(config, email) {
+  const contactId = hubspotContactIdByEmail(config, email);
+  if (!contactId) return false;
+  const res = hubspotApi(config, 'post', '/crm/v3/objects/emails/search', {
+    filterGroups: [{ filters: [
+      { propertyName: 'associations.contact', operator: 'EQ', value: contactId },
+      { propertyName: 'hs_email_subject', operator: 'CONTAINS_TOKEN', value: 'Appointment' },
+    ] }],
+    properties: ['hs_email_subject'], limit: 20,
+  });
+  if (res.code !== 200) throw new Error('booking email search HTTP ' + res.code);
+  return (res.json.results || []).some(function (r) { return HUBSPOT_BOOKING_SUBJECT.test(String((r.properties || {}).hs_email_subject || '')); });
+}
+
+function processConfirmationHolds(ss) {
+  // An idle minute touches no Sheet: the flag is set only while a hold is open.
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('CONFIRM_HOLD_OPEN')) return;
+  const sheet = ss.getSheetByName(CONFIRM_HOLD_TAB);
+  if (!sheet || sheet.getLastRow() < 2) { props.deleteProperty('CONFIRM_HOLD_OPEN'); return; }
+  const config = confirmHoldConfig() || { token: String(props.getProperty('HUBSPOT_PRIVATE_APP_TOKEN') || '').trim() };
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, CONFIRM_HOLD_HEADERS.length).getValues();
+  if (!rows.some(function (r) { return String(r[5]) === 'held'; })) { props.deleteProperty('CONFIRM_HOLD_OPEN'); return; }
+  let done = 0;
+  for (let i = 0; i < rows.length && done < CONFIRM_HOLD_PER_RUN; i++) {
+    if (String(rows[i][5]) !== 'held') continue;
+    const heldAt = Date.parse(String(rows[i][1] instanceof Date ? rows[i][1].toISOString() : rows[i][1]));
+    if (isNaN(heldAt) || Date.now() - heldAt < CONFIRM_HOLD_MS) continue;
+    let booked = null;
+    let why = '';
+    if (config.token) {
+      try { booked = hubspotLeadBooked(config, rows[i][3]); }
+      catch (err) { why = err.toString(); }
+    } else {
+      why = 'no HubSpot key';
+    }
+    const decision = confirmHoldDecision(heldAt, Date.now(), booked);
+    if (decision === 'wait') { if (why) logDebug(ss, 'Confirmation hold waiting: ' + why, rows[i][3]); continue; }
+    done++;
+    const rowIndex = i + 2;
+    if (decision === 'skip') {
+      sheet.getRange(rowIndex, 6, 1, 2).setValues([['skipped-booked', 'Google booking found in HubSpot; booked-call emails take over']]);
+      continue;
+    }
+    // Claim before sending, so a crash can never send the same confirmation twice.
+    sheet.getRange(rowIndex, 6, 1, 2).setValues([['sending', booked === null ? 'HubSpot unreadable, sent anyway: ' + why : 'no booking found']]);
+    SpreadsheetApp.flush();
+    let data;
+    try { data = JSON.parse(String(rows[i][4])); }
+    catch (err) { sheet.getRange(rowIndex, 6, 1, 2).setValues([['needs-review', 'Payload unreadable: ' + err.toString()]]); continue; }
+    let result;
+    try { result = sendContactConfirmation(ss, data, true); }
+    catch (err) { result = { outcome: 'uncertain', detail: err.toString() }; }
+    // A keyed send that failed in a retry-safe way goes back on hold for the
+    // next run (same submission ID, so Resend cannot deliver it twice).
+    const retry = result.outcome === 'retry' && Date.now() - heldAt < 6 * 60 * 60 * 1000;
+    const status = retry ? 'held' : result.outcome === 'sent' || result.outcome === 'skipped' ? result.outcome : 'needs-review';
+    sheet.getRange(rowIndex, 6, 1, 2).setValues([[status, String(result.detail || '').slice(0, 500)]]);
+    if (status === 'needs-review') alertFailure('Held confirmation email needs review (lead IS saved): ' + String(result.detail || ''), String(rows[i][3]));
+  }
 }
 
 /** Run whichever guide applies to this lead (at most one does). */
@@ -2706,6 +2832,8 @@ function processFollowUps() {
     if (Date.now() - started < FOLLOWUP_MAX_RUN_MS) {
       try { processCallRailSync(ss); }
       catch (err) { logDebug(ss, 'CallRail sync needs review: ' + err.toString(), ''); }
+      try { processConfirmationHolds(ss); }
+      catch (err) { logDebug(ss, 'Confirmation hold needs review: ' + err.toString(), ''); }
       try { processHubSpotTasks(ss); }
       catch (err) { logDebug(ss, 'HubSpot task needs review: ' + err.toString(), ''); }
       try { processHubSpotBookings(ss); }

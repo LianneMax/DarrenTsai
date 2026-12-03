@@ -44,10 +44,12 @@ describe('the email being sent today is untouched', () => {
     // shared layout (netlify/lib/email-layout.mts) and Darren's voice for all
     // five contexts. The hash still pins the contact email between deliberate
     // changes.
+    // Re-captured 4 Dec 2026: the contact line only, "call or text me at
+    // (714) 676-8170" (Darren's CallRail number, his 2 Dec notes). No copy changed.
     expect(sha(buildEmailHtml({ firstName: 'Sam', email: 's@example.com', message: 'Want to clear two <cards> & a loan' })))
-      .toBe('8b9d8b7e37802201bfb6ef1d6ef6140e8e1aed8b3e84198106a3a18f3f774335');
+      .toBe('556e3b15c58beff07c7d9d742b536f1e2e4f8e54caa939a83d47ba72caa65e02');
     expect(sha(buildEmailHtml({ email: 's@example.com' })))
-      .toBe('b09b939f50b6580fb7317a24489d278d9750431bc4c2a32c150c8086ad878569');
+      .toBe('2ce9125b2e31bcfc0c135fa83504fa2f70cd7670da683ea51649d944dd90b010');
   });
 
   it('is what a lead with no context, or one it has never heard of, gets', () => {
@@ -113,7 +115,7 @@ describe.each(DRAFTS)('the %s draft', (context) => {
 
   it('repeats no figure from a calculator and promises no attachment', () => {
     const body = html.slice(html.indexOf('<div class="h1"'), html.indexOf('<!-- footer -->'));
-    const said = body.replace(/<[^>]+>/g, ' ').replace(/Keep the payment under 2,800\./, '').replace(/\(714\) 887-5432/, '');
+    const said = body.replace(/<[^>]+>/g, ' ').replace(/Keep the payment under 2,800\./, '').replace(/\(714\) 676-8170/, '');
     expect(said).not.toMatch(/\$\s?\d/);
     expect(said).not.toMatch(/\d+(\.\d+)?\s?%/);
     expect(html).not.toMatch(/attach/i);
