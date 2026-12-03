@@ -128,7 +128,10 @@ function harness(mode: string, world: World) {
     vi.setSystemTime(at);
     h.gas.processFollowUps();
   };
-  return { h, posts, tick, sent: () => posts.filter((p) => p.url.includes('send-booking-email')).map((p) => p.body) };
+  const stages = () => posts
+    .map((p) => (p.body.properties as Record<string, string> | undefined)?.call_appointment_stage)
+    .filter(Boolean);
+  return { h, posts, tick, stages, sent: () => posts.filter((p) => p.url.includes('send-booking-email')).map((p) => p.body) };
 }
 
 describe('booked-call emails, end to end', () => {
@@ -181,6 +184,7 @@ describe('booked-call emails, end to end', () => {
     w.tick(START_A + 40 * MIN);
     expect(tab.rows[1][8]).toBe('done');
     expect(w.sent()).toHaveLength(4);
+    expect(w.stages()).toEqual(['booked', 'reminder_sent', 'not_confirmed', 'missed']);
   });
 
   it('a confirmed lead gets a note, not a task; a long call is marked showed', () => {
@@ -195,6 +199,7 @@ describe('booked-call emails, end to end', () => {
     w.tick(START_A + 25 * MIN);
     expect(w.h.tabs.get('Booked Calls')!.rows[1][13]).toMatch(/^showed/);
     expect(w.sent().map((b) => b.kind)).not.toContain('missed');
+    expect(w.stages()).toEqual(['booked', 'reminder_sent', 'confirmed', 'showed']);
   });
 
   it('newest booking wins: the old one stops and Darren is tasked to cancel its slot', () => {
@@ -210,6 +215,7 @@ describe('booked-call emails, end to end', () => {
     expect(String((task.body.properties as Record<string, string>).hs_task_subject)).toMatch(/^Booked twice/);
     w.tick(NOW + 32 * MIN);
     expect(w.sent().map((b) => b.bookingId)).toEqual(['501', '502']);
+    expect(w.stages()).toEqual(['booked', 'booked']);
   });
 
   it('a Google cancellation stops the emails', () => {
@@ -221,6 +227,7 @@ describe('booked-call emails, end to end', () => {
     expect(w.h.tabs.get('Booked Calls')!.rows[1][8]).toBe('cancelled');
     w.tick(START_A - 24 * HOUR);
     expect(w.sent()).toHaveLength(1);
+    expect(w.stages()).toEqual(['booked', 'cancelled']);
   });
 });
 

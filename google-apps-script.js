@@ -3379,12 +3379,20 @@ function bookedCallsFromTracker(ss, config, kind, emailId, bookedAtMs, subject, 
   const start = bookedCallStart(subject);
 
   if (kind === 'canceled') {
+    let cancelled = false;
     rows.forEach(function (r, i) {
       if (String(r[BC.contact - 1]) !== String(contactId) || String(r[BC.status - 1]) !== 'active') return;
       if (!isNaN(start) && Date.parse(isoOf(r[BC.start - 1])) !== start) return;
       sheet.getRange(i + 2, BC.status, 1, 1).setValues([['cancelled']]);
       sheet.getRange(i + 2, BC.detail, 1, 1).setValues([['Google cancellation email ' + emailId]]);
+      cancelled = true;
     });
+    // Only when no other booking of theirs is still active.
+    const stillActive = rows.some(function (r) {
+      return String(r[BC.contact - 1]) === String(contactId) && String(r[BC.status - 1]) === 'active' &&
+        !(isNaN(start) || Date.parse(isoOf(r[BC.start - 1])) === start);
+    });
+    if (cancelled && !stillActive) bookedCallStage(config, contactId, 'cancelled');
     return;
   }
 
@@ -3408,6 +3416,7 @@ function bookedCallsFromTracker(ss, config, kind, emailId, bookedAtMs, subject, 
   appendSafeRow(sheet, row);
   if (row[BC.status - 1] !== 'active') return;
   PropertiesService.getScriptProperties().setProperty('BOOKED_CALLS_OPEN', '1');
+  bookedCallStage(config, contactId, 'booked');
   older.forEach(function (o) {
     sheet.getRange(o.index, BC.status, 1, 1).setValues([['superseded']]);
     sheet.getRange(o.index, BC.detail, 1, 1).setValues([['Newer booking ' + emailId + '; Darren tasked to cancel this slot']]);
@@ -3439,6 +3448,23 @@ function bookedCallTask(config, contactId, subject, body) {
     hs_timestamp: new Date().toISOString(), hubspot_owner_id: config.owner,
   }, associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 204 }] }] });
   return res.code === 201 ? 'task created' : 'task HTTP ' + res.code;
+}
+
+// Contact property "Call appointment stage" (Max, 4 Dec: "you could create the
+// field"). Best effort: a failed update never blocks an email, note or task.
+const BOOKED_CALL_STAGE_PROP = 'call_appointment_stage';
+const BOOKED_CALL_STAGES = ['booked', 'reminder_sent', 'confirmed', 'not_confirmed', 'showed', 'missed', 'outcome_needed', 'cancelled'];
+
+function bookedCallStage(config, contactId, stage) {
+  if (!config || !config.token || !contactId || BOOKED_CALL_STAGES.indexOf(stage) < 0) return 'stage skipped';
+  try {
+    const props = {};
+    props[BOOKED_CALL_STAGE_PROP] = stage;
+    const res = hubspotApi(config, 'patch', '/crm/v3/objects/contacts/' + encodeURIComponent(contactId), { properties: props });
+    return res.code === 200 ? 'stage ' + stage : 'stage HTTP ' + res.code;
+  } catch (err) {
+    return 'stage error';
+  }
 }
 
 /** Calls HubSpot logged on the contact around the booked time. Throws on API errors. */
@@ -3530,6 +3556,7 @@ function processBookedCalls(ss) {
         SpreadsheetApp.flush();
         const value = sendBookedCallEmail(ss, r, touch, startedAt);
         set(col, value);
+        if (touch === 'reminder' && /^sent\b/.test(value)) bookedCallStage(config, contactId, 'reminder_sent');
         if (/^needs-review/.test(value)) alertFailure('Booked-call email needs review (' + touch + '): ' + value, String(r[BC.email - 1]));
         continue;
       }
@@ -3544,6 +3571,7 @@ function processBookedCalls(ss) {
           : bookedCallTask(config, contactId, 'Not confirmed: ' + who + ', call ' + bookedCallWhen(info.start),
             who + ' got the reminder email but has not tapped Confirm my call. Worth a quick check-in before the call. Added automatically by the booked-call emails.');
         set(col, (confirmed ? 'confirmed; ' : 'not confirmed; ') + result);
+        bookedCallStage(config, contactId, confirmed ? 'confirmed' : 'not_confirmed');
         continue;
       }
       // Outcome.
@@ -3557,6 +3585,7 @@ function processBookedCalls(ss) {
         const note = bookedCallNote(config, contactId, 'No answer at the booked call time (' + bookedCallWhen(info.start) +
           ' Pacific). Missed-call email: ' + value.split(' ')[0] + '. Added automatically by the booked-call emails.');
         set(col, 'missed; email ' + value + '; ' + note);
+        bookedCallStage(config, contactId, 'missed');
         if (/^needs-review/.test(value)) alertFailure('Missed-call email needs review: ' + value, String(r[BC.email - 1]));
         continue;
       }
@@ -3567,6 +3596,7 @@ function processBookedCalls(ss) {
         : bookedCallNote(config, contactId, 'Outcome needed: no call was logged near the booked time (' + bookedCallWhen(info.start) +
           ' Pacific), so no missed-call email was sent. Did they show? Added automatically by the booked-call emails.');
       set(col, (outcome === 'showed' ? 'showed; ' : 'outcome needed; ') + note);
+      bookedCallStage(config, contactId, outcome === 'showed' ? 'showed' : 'outcome_needed');
     } catch (err) {
       const cell = String(r[col - 1] || '');
       // A read that failed before any claim is simply tried again next run.
