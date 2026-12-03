@@ -13,7 +13,9 @@
 //
 // Rules from Max's review (1 Dec 2026), kept the same in all four:
 // - The call is a Google Meet. If they do not join, Darren calls their phone
-//   from his number, written out in full (PHONE_DISPLAY).
+//   from his CallRail number, written out in full (CALL_FROM_DISPLAY,
+//   Max 3 Dec 2026: (714) 887-5432 is not a CallRail number, so the CallRail
+//   app cannot call out from it).
 // - Every email offers "Pick a new one here" as a link (the missed-call email
 //   also as its button), and asks them to cancel the old time from Google's
 //   confirmation email: the link makes a new booking only, and we cannot
@@ -26,6 +28,9 @@
 import { renderEmail, para, bullets, button, box, contactLine, displayFirstName, PHONE_DISPLAY, COMPLIANCE } from "./email-layout.mts";
 import { escapeHtml } from "./guide-shared.mts";
 import { PACIFIC, RESCHEDULE_URL, callTime, callWhen, isTimeZone } from "./call-confirm.mts";
+
+/** "Darren Tsai's first number" in CallRail; calls and texts forward to his cell. */
+export const CALL_FROM_DISPLAY = "(714) 676-8170";
 
 export type Appointment = {
   firstName?: string;
@@ -55,7 +60,7 @@ const leadPhone = (phone?: string) => (phone && phone.trim() ? escapeHtml(phone.
 
 /** How the call happens: Meet first, Darren's phone as the fallback. */
 export const meetLine = (a: Pick<Appointment, "phone">, top = 16) =>
-  para(`We'll meet on Google Meet. The link is in Google's calendar invite. If you can't join, I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${PHONE_DISPLAY}</strong>, so please save my number.`, top);
+  para(`We'll meet on Google Meet. The link is in Google's calendar invite. If you can't join, I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>, so please save my number.`, top);
 
 /**
  * The same reschedule lines in every email (Max, 1 Dec: link only, no second
@@ -180,7 +185,7 @@ export function buildNudgeHtml(a: Pick<Appointment, "firstName" | "phone"> & { g
     blocks: [
       para(`Thanks for ${what} on my site. The next step is a free 15-minute call where we look at your numbers together and whether using your equity makes sense. If it doesn't, I'll tell you that too.`),
       button("Pick a time for our call", RESCHEDULE_URL, 22),
-      para(`We'll meet on Google Meet, and if you can't join, I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${PHONE_DISPLAY}</strong>.`, 22),
+      para(`We'll meet on Google Meet, and if you can't join, I'll call you at ${leadPhone(a.phone)} from <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>.`, 22),
       para(`Rather just talk now? Call me at <strong style="${NAVY}">${PHONE_DISPLAY}</strong>, or reply with a good time to call you.`, 14),
     ],
   });
