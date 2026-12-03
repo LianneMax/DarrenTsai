@@ -201,7 +201,8 @@ export function buildNudgeHtml(a: Pick<Appointment, "firstName" | "phone"> & { g
 
 /** A sample lead for previews (sample name in lower case, reserved 555-01xx number, Eastern time). */
 export function previewAppointment(now = Date.now()): Appointment {
-  const slot = 20 * 60_000;
-  const start = Math.ceil((now + 2 * 24 * 3600_000) / slot) * slot;
+  // Two days out at 10:00 AM Pacific (18:00 UTC in winter), a realistic slot.
+  const d = new Date(now + 2 * 24 * 3600_000);
+  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 18, 0, 0);
   return { firstName: "alex", callStart: new Date(start).toISOString(), phone: "(305) 555-0142", leadTimeZone: "America/New_York" };
 }
