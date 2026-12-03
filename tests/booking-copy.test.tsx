@@ -108,7 +108,7 @@ describe('SMS consent v6 keeps every 10DLC element on every form', () => {
   it.each(DISPLAY)('%s shows both boxes, the shared line and the SMS links once each', file => {
     const src = read(file);
     for (const text of [INFO, MARKETING, TERMS.replace('&', '&amp;')]) expect(src.split(text)).toHaveLength(2);
-    expect(src).toMatch(/opt out\. <a href="\/privacy-policy"[^>]*>SMS Privacy Policy<\/a> \| <a href="\/legal"[^>]*>Terms<\/a><\/p>/);
+    expect(src).toMatch(/opt out\. <a href="\/privacy-policy\/"[^>]*>SMS Privacy Policy<\/a> \| <a href="\/legal\/"[^>]*>Terms<\/a><\/p>/);
     expect(src).not.toMatch(/By checking this box|Message frequency will vary|Text messages are optional and not a condition/);
   });
   it('the booking chooser draws the same pieces and records label plus line', () => {
@@ -146,7 +146,7 @@ describe('SMS consent v6 keeps every 10DLC element on every form', () => {
 
 describe('the other consent words are untouched', () => {
   it('keeps the privacy acknowledgement and the booking disclosure', () => {
-    expect(SOURCE).toContain('I acknowledge the <a href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/legal" target="_blank" rel="noopener">Terms &amp; Legal Disclosures</a>. (Required)');
+    expect(SOURCE).toContain('I acknowledge the <a href="/privacy-policy/" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/legal/" target="_blank" rel="noopener">Terms &amp; Legal Disclosures</a>. (Required)');
     // Max, 1 Nov 2026: the licence line repeated the page footer under every
     // form, so it was removed. The footer keeps NMLS, DRE and Equal Housing.
     expect(SOURCE).not.toContain('Ren Marketing Group LLC / Saxton Mortgage. Not a loan application');
