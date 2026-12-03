@@ -20,9 +20,9 @@
 
 import type { Config, Context } from "@netlify/functions";
 import { guideSender } from "../lib/guide-shared.mts";
-import { renderEmail, para, bullets, button, contactLine, displayFirstName, COMPLIANCE } from "../lib/email-layout.mts";
+import { renderEmail, para, bullets, button, displayFirstName, COMPLIANCE } from "../lib/email-layout.mts";
 import { BOOKING_ID, PACIFIC, callTime, callWhen, confirmUrl, dateIn, isTimeZone } from "../lib/call-confirm.mts";
-import { meetLine, rescheduleBlock } from "../lib/appointment-emails.mts";
+import { callFromLine, rescheduleBlock, textLine } from "../lib/appointment-emails.mts";
 
 type Booking = { email?: string; firstName?: string; bookingId?: string; callStart?: string; leadTimeZone?: string; phone?: string };
 
@@ -61,13 +61,13 @@ export function buildReminderHtml(lead: Booking, now = Date.now()) {
     headline: `Still good for ${day}?`,
     blocks: [
       para(`Looking forward to our call ${lead_in}${yours}.`),
-      meetLine(lead),
+      callFromLine(lead),
       para("Tap below so I know the time still works for you."),
       button("Confirm my call", confirmUrl(bookingId, start), 20),
       para("To make the 15 minutes count, have these handy:", 24),
       bullets(["Your latest mortgage statement", "A rough idea of your home's value", "Any balances or goals you want to go over"]),
       rescheduleBlock(),
-      contactLine(18),
+      textLine(),
     ],
     compliance: COMPLIANCE.standard,
   });

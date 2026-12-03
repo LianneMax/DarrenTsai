@@ -120,12 +120,22 @@ describe.each(DRAFTS)('the %s draft', (context) => {
     expect(html).not.toMatch(/\bPDF\b/);
   });
 
-  it('tags its calendar link with its own campaign', () => {
-    // /book/, never the calendar itself: the prequal runs first (15 Oct 2026).
-    const link = /href="(https:\/\/realdarrentsai\.com\/book\/[^"]+)"/.exec(html)![1];
-    expect(link).toContain('utm_source=email&utm_medium=confirmation');
-    expect(link).toContain('utm_campaign=' + copyFor(lead).campaign);
-    expect(link).not.toContain('contact-modal');
+  it('opens Darren\'s calendar directly, never /book/ (no second lead)', () => {
+    // 3 Dec 2026 (Max): the home equity form already screened this lead, so
+    // /book/'s prequal would only ask again and save a second lead. The
+    // mortgage review has not been screened, so it keeps /book/.
+    if (context === 'mortgage-review') return;
+    expect(html).toContain('https://calendar.google.com/calendar/appointments/schedules/');
+    expect(html).not.toContain('realdarrentsai.com/book/');
+  });
+
+  it('keeps /book/, with its own campaign, for the emails whose form did not screen', () => {
+    for (const context of ['contact', 'mortgage-review']) {
+      const link = /href="(https:\/\/realdarrentsai\.com\/book\/[^"]+)"/.exec(buildEmailHtml({ context }))![1];
+      expect(link).toContain('utm_source=email&utm_medium=confirmation');
+      expect(link).toContain('utm_campaign=' + copyFor({ context } as never).campaign);
+    }
+    for (const context of ['debt', 'adu']) expect(buildEmailHtml({ context })).not.toContain('realdarrentsai.com/book/');
   });
 
   it('carries no em-dash and has a subject of its own', () => {

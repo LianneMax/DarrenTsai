@@ -80,7 +80,10 @@ describe('the reminder email', () => {
   it('offers the reschedule link, the phone number and the licence footer', () => {
     const html = buildReminderHtml(BOOKING, NOW);
     expect(html).toContain(`href="${RESCHEDULE_URL}"`);
-    expect(html).toContain('href="tel:+17148875432"');
+    // Darren, 2 Dec 2026: regular phone calls from his CallRail number, no Google Meet.
+    expect(html).toContain('(714) 676-8170');
+    expect(html).toContain('text me at');
+    expect(html).not.toContain('Google Meet');
     expect(html).toContain('Saxton Mortgage, LLC | NMLS #1717191');
     expect(html).toContain('All the best,<br>');
     expect(html).not.toContain('—');

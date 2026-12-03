@@ -12,9 +12,10 @@
 //
 // There is no attachment. The one thing worth putting in front of someone who
 // has just asked to be contacted is the calendar, so they can pick a time
-// instead of waiting. Since 15 Oct 2026 every booking link goes to /book/,
-// where the prequal runs before any calendar is shown (decided with Darren);
-// the link carries UTMs, so a booking that starts in this email is attributable.
+// instead of waiting. Since 15 Oct 2026 booking links go to /book/, where the
+// prequal runs before any calendar is shown (decided with Darren); the link
+// carries UTMs. Since 3 Dec 2026 the equity emails open the calendar directly
+// (see bookingLink): their forms already screened the lead.
 //
 // SETUP:
 // 1. Netlify → Site settings → Environment variables:
@@ -34,8 +35,23 @@ import type { Config } from "@netlify/functions";
 import { escapeHtml, guideSender } from "../lib/guide-shared.mts";
 import { renderEmail, para, bullets, box, strong, button, contactLine, COMPLIANCE } from "../lib/email-layout.mts";
 
+import { RESCHEDULE_URL } from "../lib/call-confirm.mts";
+
 const BOOK_BASE =
   "https://realdarrentsai.com/book/?utm_source=email&utm_medium=confirmation&utm_campaign=";
+
+/**
+ * Where the button goes (3 Dec 2026, Max). The equity forms (home equity, debt
+ * payoff, ADU) already screen the lead: state, ZIP and property type are
+ * checked before this email is sent, and only supported leads get it. Sending
+ * them to /book/ made them answer the prequal again and saved a SECOND lead
+ * (form booking-prequal), with a second call task. Those emails open Darren's
+ * calendar directly, like the call reminders do. The contact email and the
+ * mortgage review keep /book/, whose prequal they have not been through.
+ */
+function bookingLink(copy: { campaign: string; direct?: boolean }) {
+  return copy.direct ? RESCHEDULE_URL : BOOK_BASE + copy.campaign;
+}
 
 // ── Contexts ────────────────────────────────────────────────────────────────
 //
@@ -76,6 +92,8 @@ type Copy = {
   closing: string;
   /** The button's words; "Pick a time" when absent. */
   button?: string;
+  /** Open Darren's calendar directly: the form already screened this lead. */
+  direct?: boolean;
 };
 
 /** A dropdown answer as a phrase, from a fixed table so nothing posted is echoed. */
@@ -125,6 +143,7 @@ const CONTEXTS: Record<string, Copy> = {
   },
   debt: {
     campaign: "debt-payoff",
+    direct: true,
     subject: "Got your debt comparison, here's my calendar",
     preheader: "Your numbers came through. Here's what to keep in mind.",
     headline: "Got your debt comparison",
@@ -141,6 +160,7 @@ const CONTEXTS: Record<string, Copy> = {
   // the call renamed Equity Strategy (3 Dec). The goal they picked still shows.
   "home-equity": {
     campaign: "home-equity",
+    direct: true,
     subject: "Got your equity request, here's my calendar",
     preheader: "In 15 minutes you'll get a realistic range and the options that fit.",
     headline: "Got your equity request",
@@ -162,6 +182,7 @@ const CONTEXTS: Record<string, Copy> = {
   },
   adu: {
     campaign: "adu",
+    direct: true,
     subject: "Got your project request, here's my calendar",
     preheader: "Funding and the project itself are two separate checks.",
     headline: "Got your project request",
@@ -220,7 +241,7 @@ export function buildEmailHtml(lead: Lead) {
       goalLine(lead),
       ...copy.body,
       para(copy.closing),
-      button(copy.button || "Pick a time", BOOK_BASE + copy.campaign),
+      button(copy.button || "Pick a time", bookingLink(copy)),
       contactLine(),
     ],
     compliance: COMPLIANCE.standard,

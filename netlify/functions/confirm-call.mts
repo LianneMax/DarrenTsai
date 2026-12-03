@@ -39,7 +39,7 @@ function page(state: State, start: number, nonce: string) {
       <div id="done" hidden>
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#177f94" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#177f94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <h1>You're confirmed</h1>
-        <p>Thanks! See you ${when} Pacific<span id="local"></span>. The Google Meet link is in Google's calendar invite.</p>
+        <p>Thanks! See you ${when} Pacific<span id="local"></span>. I'll call you then from (714) 676-8170.</p>
         ${reschedule}
       </div>
       <div id="oops" hidden>
@@ -49,7 +49,7 @@ function page(state: State, start: number, nonce: string) {
     confirmed: `
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#177f94" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#177f94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h1>You're confirmed</h1>
-      <p>Thanks! See you ${when} Pacific<span id="local"></span>. The Google Meet link is in Google's calendar invite.</p>
+      <p>Thanks! See you ${when} Pacific<span id="local"></span>. I'll call you then from (714) 676-8170.</p>
       ${reschedule}`,
     invalid: `
       <h1>This link doesn't look right</h1>
