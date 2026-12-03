@@ -27,7 +27,7 @@ const PASSED_MS = 2 * 3600_000;
 
 function page(state: State, start: number, nonce: string) {
   const when = Number.isFinite(start) && state !== "invalid" ? escapeHtml(callWhen(start, PACIFIC)) : "";
-  const reschedule = `<p class="small">Need a different time? Cancel from Google's confirmation email, then <a href="${escapeHtml(RESCHEDULE_URL)}">pick a new time</a>.</p>`;
+  const reschedule = `<p class="small">Need a different time? <a href="${escapeHtml(RESCHEDULE_URL)}">Pick a new one here</a>, then cancel the old one with the link in Google's confirmation email.</p>`;
   const call = `<p class="small">Questions? Reply to my email or call me at <a href="${PHONE_HREF}">${PHONE_DISPLAY}</a>.</p>`;
   const body: Record<State, string> = {
     confirming: `
@@ -44,7 +44,7 @@ function page(state: State, start: number, nonce: string) {
       </div>
       <div id="oops" hidden>
         <h1>That didn't go through</h1>
-        <p>Something went wrong on my end. <a href="">Try again</a>, or just reply to my email to confirm.</p>
+        <p>Something went wrong on my end. <a href="">Try again</a>, or call me at <a href="${PHONE_HREF}">${PHONE_DISPLAY}</a> to confirm.</p>
       </div>`,
     confirmed: `
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#177f94" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#177f94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -53,13 +53,13 @@ function page(state: State, start: number, nonce: string) {
       ${reschedule}`,
     invalid: `
       <h1>This link doesn't look right</h1>
-      <p>It may have been cut off when it was copied. Open the button in my email again, or just reply to that email to confirm.</p>`,
+      <p>It may have been cut off when it was copied. Open the button in my email again, or call me at <a href="${PHONE_HREF}">${PHONE_DISPLAY}</a> to confirm.</p>`,
     passed: `
       <h1>This call time has passed</h1>
       <p>If we missed each other, no problem. <a href="${escapeHtml(RESCHEDULE_URL)}">Pick a new time</a> and we'll go over your scenario.</p>`,
     failed: `
       <h1>That didn't go through</h1>
-      <p>Something went wrong on my end. <a href="">Try again</a>, or just reply to my email to confirm.</p>`,
+      <p>Something went wrong on my end. <a href="">Try again</a>, or call me at <a href="${PHONE_HREF}">${PHONE_DISPLAY}</a> to confirm.</p>`,
   };
   const script = state === "confirming" || state === "confirmed" ? `
 <script nonce="${nonce}">

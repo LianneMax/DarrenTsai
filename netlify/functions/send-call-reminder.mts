@@ -20,10 +20,11 @@
 
 import type { Config, Context } from "@netlify/functions";
 import { guideSender } from "../lib/guide-shared.mts";
-import { renderEmail, para, bullets, button, contactLine, COMPLIANCE } from "../lib/email-layout.mts";
-import { BOOKING_ID, PACIFIC, RESCHEDULE_URL, callTime, callWhen, confirmUrl, dateIn, isTimeZone } from "../lib/call-confirm.mts";
+import { renderEmail, para, bullets, button, contactLine, displayFirstName, COMPLIANCE } from "../lib/email-layout.mts";
+import { BOOKING_ID, PACIFIC, callTime, callWhen, confirmUrl, dateIn, isTimeZone } from "../lib/call-confirm.mts";
+import { meetLine, rescheduleBlock } from "../lib/appointment-emails.mts";
 
-type Booking = { email?: string; firstName?: string; bookingId?: string; callStart?: string; leadTimeZone?: string };
+type Booking = { email?: string; firstName?: string; bookingId?: string; callStart?: string; leadTimeZone?: string; phone?: string };
 
 function parse(lead: Booking) {
   const bookingId = String(lead.bookingId || "");
@@ -56,16 +57,17 @@ export function buildReminderHtml(lead: Booking, now = Date.now()) {
   return renderEmail({
     title: reminderSubject(lead, now),
     preheader: "Tap Confirm my call so I know the time still works.",
-    firstName: lead.firstName,
+    firstName: displayFirstName(lead.firstName),
     headline: `Still good for ${day}?`,
     blocks: [
-      para(`Looking forward to our call ${lead_in}${yours}. The Google Meet link is in Google's calendar invite.`),
+      para(`Looking forward to our call ${lead_in}${yours}.`),
+      meetLine(lead),
       para("Tap below so I know the time still works for you."),
       button("Confirm my call", confirmUrl(bookingId, start), 20),
       para("To make the 15 minutes count, have these handy:", 24),
       bullets(["Your latest mortgage statement", "A rough idea of your home's value", "Any balances or goals you want to go over"]),
-      para(`Need a different time? Cancel from Google's confirmation email, then <a href="${RESCHEDULE_URL}" style="color:#517686;text-decoration:underline;">pick a new time here</a>.`, 6),
-      contactLine(),
+      rescheduleBlock(),
+      contactLine(18),
     ],
     compliance: COMPLIANCE.standard,
   });
@@ -83,7 +85,7 @@ const send = guideSender({
 export function previewBooking(now = Date.now()): Booking {
   const slot = 20 * 60_000;
   const start = Math.ceil((now + 24 * 3600_000) / slot) * slot;
-  return { firstName: "Alex", bookingId: `test-${now}`, callStart: new Date(start).toISOString(), leadTimeZone: "America/New_York" };
+  return { firstName: "Alex", bookingId: `test-${now}`, callStart: new Date(start).toISOString(), leadTimeZone: "America/New_York", phone: "(305) 555-0142" };
 }
 
 export default async (req: Request, context: Context) => {

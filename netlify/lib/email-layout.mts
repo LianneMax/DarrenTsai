@@ -110,6 +110,17 @@ export const button = (label: string, href: string, top = 24) => `
     </td>
   </tr>`;
 
+/**
+ * A first name as a person would write it: "rudy" and "RUDY" become "Rudy".
+ * Mixed case ("McKay", "DeShawn") is the lead's own spelling and is kept.
+ */
+export function displayFirstName(raw?: string) {
+  const name = String(raw || "").trim().split(/\s+/)[0] || "";
+  if (!name) return "";
+  if (name !== name.toLowerCase() && name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[-'])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
+}
+
 /** The line under the button: reply, or call Darren. */
 export const contactLine = (top = 14) => `
   <tr>
