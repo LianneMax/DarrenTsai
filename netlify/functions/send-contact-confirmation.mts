@@ -74,6 +74,8 @@ type Copy = {
   body: string[];
   /** The line above the button. */
   closing: string;
+  /** The button's words; "Pick a time" when absent. */
+  button?: string;
 };
 
 /** A dropdown answer as a phrase, from a fixed table so nothing posted is echoed. */
@@ -101,13 +103,14 @@ const ADU_PURPOSES: Record<string, string> = {
 const NEXT_STEP =
   "If you'd rather not wait for me to reach out, grab 15 minutes on my calendar. No pressure, and it's not a loan application.";
 /**
- * The equity requests' version (31 Oct QA review, audit item 6): the call is
- * the 15-Minute Equity Audit, the home-equity front door's one offer
- * (positioning, 15 Oct). The mortgage review and the contact email are not
- * equity requests and keep the plain wording.
+ * The equity requests' version (31 Oct QA review, audit item 6): the call has
+ * its own name, the home-equity front door's one offer (positioning, 15 Oct).
+ * It was the 15-Minute Equity Audit; Max and Darren renamed it Equity Strategy
+ * on 3 Dec 2026. The mortgage review and the contact email are not equity
+ * requests and keep the plain wording.
  */
 const EQUITY_NEXT_STEP =
-  "If you'd rather not wait for me to reach out, book your 15-Minute Equity Audit. No pressure, and it's not a loan application.";
+  "If you'd rather not wait for me to reach out, book your 15-minute Equity Strategy call. No pressure, and it's not a loan application.";
 
 const CONTEXTS: Record<string, Copy> = {
   contact: {
@@ -134,20 +137,28 @@ const CONTEXTS: Record<string, Copy> = {
     ],
     closing: EQUITY_NEXT_STEP,
   },
+  // Darren's own copy (1 Dec 2026, his reply to the site's test email), with
+  // the call renamed Equity Strategy (3 Dec). The goal they picked still shows.
   "home-equity": {
     campaign: "home-equity",
-    subject: "Got your home equity request, here's my calendar",
-    preheader: "Thanks for sending this over. Here's what happens next.",
-    headline: "Got your home equity request",
+    subject: "Got your equity request, here's my calendar",
+    preheader: "In 15 minutes you'll get a realistic range and the options that fit.",
+    headline: "Got your equity request",
     intro: (lead) => {
       const goal = phrase(EQUITY_GOALS, lead.goal);
-      return "Thanks for sending this over." + (goal ? ` You mentioned it's for ${goal}.` : "");
+      return (goal ? `Thanks for sending this over. You mentioned it's for ${goal}. ` : "") +
+        "The amount you can access depends on your credit, income, and your current equity. That's exactly what we'll figure out on a quick call.";
     },
     body: [
-      para("Quick heads-up: the equity number you saw is an estimate, your home's value minus what you owe. It's not an amount you're approved to borrow. Lenders also look at your credit, income, the property and how much equity has to stay in the home."),
-      para("On a call we can go over which options fit your scenario and what the real terms from lenders look like."),
+      para("In 15 minutes, you'll walk away with:"),
+      bullets([
+        "A realistic range of what you could actually access",
+        "The 2 or 3 options that fit your situation (HELOC, cash-out refi, home equity loan, or doing nothing)",
+      ]),
+      para("There's no pressure, and this isn't a loan application.", 6),
     ],
-    closing: EQUITY_NEXT_STEP,
+    closing: "Pick a time that works for you:",
+    button: "Book my Equity Strategy call",
   },
   adu: {
     campaign: "adu",
@@ -209,7 +220,7 @@ export function buildEmailHtml(lead: Lead) {
       goalLine(lead),
       ...copy.body,
       para(copy.closing),
-      button("Pick a time", BOOK_BASE + copy.campaign),
+      button(copy.button || "Pick a time", BOOK_BASE + copy.campaign),
       contactLine(),
     ],
     compliance: COMPLIANCE.standard,

@@ -98,7 +98,8 @@ describe.each(DRAFTS)('the %s draft', (context) => {
 
   it('says Darren will reach out, with no deadline', () => {
     expect(html).toContain('Got your ');
-    expect(html).toContain("If you'd rather not wait for me to reach out");
+    // Darren's own home-equity copy (1 Dec 2026) invites the call instead.
+    expect(html).toMatch(/If you'd rather not wait for me to reach out|That's exactly what we'll figure out on a quick call/);
     for (const promise of [/within \d/i, /business day/i, /\bshortly\b/i, /\btoday\b/i, /\bsoon as\b/i]) {
       expect(html, String(promise)).not.toMatch(promise);
     }
@@ -176,15 +177,24 @@ describe('the previews', () => {
   });
 });
 
-describe('the equity requests name the 15-Minute Equity Audit', () => {
+describe('the equity requests name the Equity Strategy call', () => {
   // Audit item 6 (31 Oct QA review): the home-equity front door's one offer
-  // (positioning, 15 Oct). Only the equity contexts say it; the live contact
+  // (positioning, 15 Oct), renamed from the 15-Minute Equity Audit to Equity
+  // Strategy on 3 Dec 2026. Only the equity contexts say it; the live contact
   // email and the mortgage review are not equity requests.
-  it.each(['debt', 'home-equity', 'adu'])('%s offers the Audit in its closing line', context => {
-    expect(copyFor({ context } as never).closing).toContain('book your 15-Minute Equity Audit');
+  it.each(['debt', 'adu'])('%s offers the call in its closing line', context => {
+    expect(copyFor({ context } as never).closing).toContain('book your 15-minute Equity Strategy call');
+  });
+  it('home-equity uses Darren\'s copy and names the call on its button', () => {
+    const html = buildEmailHtml({ context: 'home-equity', firstName: 'Alex' });
+    expect(html).toContain('A realistic range of what you could actually access');
+    expect(html).toContain('HELOC, cash-out refi, home equity loan, or doing nothing');
+    expect(html).toContain('Book my Equity Strategy call');
+    expect(html).not.toContain('Equity Audit');
   });
   it.each(['contact', 'mortgage-review'])('%s keeps the plain wording', context => {
     expect(copyFor({ context } as never).closing).not.toContain('Equity Audit');
+    expect(copyFor({ context } as never).closing).not.toContain('Equity Strategy');
     expect(copyFor({ context } as never).closing).toContain('grab 15 minutes on my calendar');
   });
   it('never calls it a qualification call', () => {
