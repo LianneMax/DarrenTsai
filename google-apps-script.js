@@ -3747,6 +3747,12 @@ function processHubSpotLeadStatus(ss) {
 //     look, so they leave the work queue for Past clients.
 // Skipped: TEST contacts, and a contact who still has another OPEN deal (a
 // repeat client mid-loan keeps their Lead Status). Nothing else is changed.
+// Also kept (4 Dec 2026, Max): a repeat client Darren is working again before
+// any new deal exists. One past HELOC client asked about a purchase or refinance
+// months after funding and had an open task, and the sync cleared his Connected
+// status. Lead Status now stays when the contact has an open task, or a logged
+// contact, more than FUNDED_REPEAT_AFTER_MS after the funded deal's close date
+// (activity during the loan itself doesn't count).
 // On by default; set HUBSPOT_FUNDED_SYNC_ENABLED = false to stop it. One row per
 // deal + contact on the "HubSpot Funded Sync" tab, so each is handled once.
 // The first run looks back a year, so existing funded clients are aligned too.
@@ -3755,6 +3761,7 @@ const FUNDED_SYNC_HEADERS = ['Deal ID', 'Deal', 'Contact ID', 'Status', 'Detail'
 const FUNDED_SYNC_EVERY_MS = 10 * 60 * 1000;
 const FUNDED_SYNC_LOOKBACK_MS = 365 * 24 * 60 * 60 * 1000;
 const FUNDED_SYNC_PER_RUN = 20;
+const FUNDED_REPEAT_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 // This account's deal stage ids. The labels were renamed, so the ids read
 // wrong: "closedwon" is "Submitted to underwriting", "closedlost" is "Clear to
 // Close". Funded and Deal Lost are custom ids.
@@ -3771,10 +3778,26 @@ function fundedSyncConfig() {
 }
 
 /**
- * The contact changes for a funded deal, or the reason to skip. Pure.
- * p: contact properties; otherStages: stage ids of the contact's OTHER deals.
+ * Is Darren working this funded client again? Pure. closedAt: the funded
+ * deal's close date (ms); lastContacted: notes_last_contacted (ms);
+ * openTaskTimes: create times (ms) of the contact's open tasks. True when any
+ * of them is more than FUNDED_REPEAT_AFTER_MS after the close. With no close
+ * date, any open task counts, so an unknown date never clears an active client.
  */
-function fundedSyncChanges(p, otherStages) {
+function fundedRepeatActive(closedAt, lastContacted, openTaskTimes) {
+  const tasks = openTaskTimes || [];
+  if (!(typeof closedAt === 'number' && closedAt > 0)) return tasks.length > 0;
+  return tasks.concat([lastContacted]).some(function (t) {
+    return typeof t === 'number' && !isNaN(t) && t > closedAt + FUNDED_REPEAT_AFTER_MS;
+  });
+}
+
+/**
+ * The contact changes for a funded deal, or the reason to skip. Pure.
+ * p: contact properties; otherStages: stage ids of the contact's OTHER deals;
+ * repeatActive: fundedRepeatActive() for this deal and contact.
+ */
+function fundedSyncChanges(p, otherStages, repeatActive) {
   p = p || {};
   const name = [p.firstname, p.lastname].join(' ');
   if (String(p.rdt_test_lead || '').toLowerCase() === 'yes' || /\bTEST\b/.test(name)) return { skip: 'skipped-test' };
@@ -3783,9 +3806,12 @@ function fundedSyncChanges(p, otherStages) {
   const changes = {};
   const stage = String(p.lifecyclestage || '').toLowerCase();
   if (FUNDED_LIFECYCLE_BEFORE_CUSTOMER.indexOf(stage) !== -1) changes.lifecyclestage = 'customer';
-  if (!open && String(p.hs_lead_status || '').trim()) changes.hs_lead_status = '';
-  if (!Object.keys(changes).length) return { skip: open ? 'skipped-open-deal' : 'already-aligned' };
-  return { changes: changes, openDeal: open };
+  const hasStatus = !!String(p.hs_lead_status || '').trim();
+  if (!open && !repeatActive && hasStatus) changes.hs_lead_status = '';
+  if (!Object.keys(changes).length) {
+    return { skip: open ? 'skipped-open-deal' : (repeatActive && hasStatus ? 'skipped-repeat-active' : 'already-aligned') };
+  }
+  return { changes: changes, openDeal: open, repeatActive: !open && !!repeatActive && hasStatus };
 }
 
 function processHubSpotFundedDeals(ss) {
@@ -3808,7 +3834,7 @@ function processHubSpotFundedDeals(ss) {
       { propertyName: 'hs_lastmodifieddate', operator: 'GTE', value: String(since) },
     ] }],
     sorts: [{ propertyName: 'hs_lastmodifieddate', direction: 'ASCENDING' }],
-    properties: ['dealname', 'hs_lastmodifieddate'], limit: 50,
+    properties: ['dealname', 'hs_lastmodifieddate', 'closedate'], limit: 50,
   });
   if (search.code !== 200) { logDebug(ss, 'Funded sync: deal search HTTP ' + search.code + ' (Service Key needs deals read)', ''); return; }
 
@@ -3829,9 +3855,10 @@ function processHubSpotFundedDeals(ss) {
       if (seen[key]) continue;
       let p;
       let otherStages;
+      let repeatActive = false;
       try {
         const got = hubspotApi(config, 'get', '/crm/v3/objects/contacts/' + encodeURIComponent(contactId) +
-          '?properties=firstname,lastname,lifecyclestage,hs_lead_status,rdt_test_lead');
+          '?properties=firstname,lastname,lifecyclestage,hs_lead_status,rdt_test_lead,notes_last_contacted');
         if (got.code !== 200) throw new Error('contact read HTTP ' + got.code);
         p = got.json.properties || {};
         const da = hubspotApi(config, 'get', '/crm/v4/objects/contacts/' + encodeURIComponent(contactId) + '/associations/deals?limit=100');
@@ -3845,11 +3872,26 @@ function processHubSpotFundedDeals(ss) {
           if (read.code !== 200 && read.code !== 207) throw new Error('deals batch read HTTP ' + read.code);
           otherStages = (read.json.results || []).map(function (r) { return String((r.properties || {}).dealstage || ''); });
         }
+        const ta = hubspotApi(config, 'get', '/crm/v4/objects/contacts/' + encodeURIComponent(contactId) + '/associations/tasks?limit=100');
+        if (ta.code !== 200) throw new Error('contact tasks HTTP ' + ta.code);
+        const taskIds = (ta.json.results || []).map(function (a) { return String(a.toObjectId || ''); }).filter(Boolean);
+        const openTaskTimes = [];
+        if (taskIds.length) {
+          const tr = hubspotApi(config, 'post', '/crm/v3/objects/tasks/batch/read',
+            { properties: ['hs_task_status', 'hs_createdate'], inputs: taskIds.map(function (id) { return { id: id }; }) });
+          if (tr.code !== 200 && tr.code !== 207) throw new Error('tasks batch read HTTP ' + tr.code);
+          (tr.json.results || []).forEach(function (t) {
+            const tp = t.properties || {};
+            if (String(tp.hs_task_status || '').toUpperCase() !== 'COMPLETED') openTaskTimes.push(Date.parse(String(tp.hs_createdate || '')));
+          });
+        }
+        repeatActive = fundedRepeatActive(Date.parse(String((deal.properties || {}).closedate || '')),
+          Date.parse(String(p.notes_last_contacted || '')), openTaskTimes);
       } catch (err) {
         logDebug(ss, 'Funded sync: ' + err.toString() + ', will retry', ''); stopped = true; break;
       }
       handled++;
-      const decision = fundedSyncChanges(p, otherStages);
+      const decision = fundedSyncChanges(p, otherStages, repeatActive);
       if (decision.skip) { appendSafeRow(sheet, [String(deal.id), dealName, contactId, decision.skip, '']); seen[key] = true; continue; }
       appendSafeRow(sheet, [String(deal.id), dealName, contactId, 'sending', '']);
       SpreadsheetApp.flush();
@@ -3859,7 +3901,7 @@ function processHubSpotFundedDeals(ss) {
         const upd = hubspotApi(config, 'patch', '/crm/v3/objects/contacts/' + encodeURIComponent(contactId), { properties: decision.changes });
         const what = Object.keys(decision.changes).map(function (k) { return k === 'hs_lead_status' ? 'Lead Status cleared (was ' + (p.hs_lead_status || '') + ')' : 'lifecycle -> Customer'; }).join('; ');
         sheet.getRange(rowIndex, 4, 1, 2).setValues([[upd.code === 200 ? 'done' : 'needs-review',
-          upd.code === 200 ? what + (decision.openDeal ? '; Lead Status kept, another deal is open' : '') : 'HTTP ' + upd.code + ' ' + JSON.stringify(upd.json).slice(0, 200)]]);
+          upd.code === 200 ? what + (decision.openDeal ? '; Lead Status kept, another deal is open' : '') + (decision.repeatActive ? '; Lead Status kept, Darren is working them again' : '') : 'HTTP ' + upd.code + ' ' + JSON.stringify(upd.json).slice(0, 200)]]);
       } catch (err) {
         sheet.getRange(rowIndex, 4, 1, 2).setValues([['needs-review', 'Result unknown; check HubSpot before retrying: ' + err.toString()]]);
       }
