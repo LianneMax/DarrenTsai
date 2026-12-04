@@ -46,8 +46,13 @@ const BOOK_BASE =
  * checked before this email is sent, and only supported leads get it. Sending
  * them to /book/ made them answer the prequal again and saved a SECOND lead
  * (form booking-prequal), with a second call task. Those emails open Darren's
- * calendar directly, like the call reminders do. The contact email and the
- * mortgage review keep /book/, whose prequal they have not been through.
+ * calendar directly, like the call reminders do.
+ *
+ * 5 Dec 2026 (Max): the contact email does too. Every "Book a Call" and
+ * "Contact" button on the site opens the same /book/ prequal (booking-prequal),
+ * so a contact lead has already answered it; sending them back to /book/ asked
+ * the same questions and saved a second lead. Only the mortgage review keeps
+ * /book/, since its modal does not ask the property questions.
  */
 function bookingLink(copy: { campaign: string; direct?: boolean }) {
   return copy.direct ? RESCHEDULE_URL : BOOK_BASE + copy.campaign;
@@ -133,6 +138,7 @@ const EQUITY_NEXT_STEP =
 const CONTEXTS: Record<string, Copy> = {
   contact: {
     campaign: "contact-modal",
+    direct: true,
     subject: "Got your info, here's my calendar",
     preheader: "I'll be the one looking at your scenario. Want to skip the wait? Grab 15 minutes.",
     headline: "Got your info",

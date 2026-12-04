@@ -46,10 +46,13 @@ describe('the email being sent today is untouched', () => {
     // changes.
     // Re-captured 4 Dec 2026: the contact line only, "call or text me at
     // (714) 676-8170" (Darren's CallRail number, his 2 Dec notes). No copy changed.
+    // Re-captured 5 Dec 2026 (Max): the button's link only, /book/ to Darren's
+    // calendar. Swapping the old /book/ link back in reproduces the 4 Dec hashes
+    // (556e3b15..., 2ce9125b...) exactly, so nothing else changed.
     expect(sha(buildEmailHtml({ firstName: 'Sam', email: 's@example.com', message: 'Want to clear two <cards> & a loan' })))
-      .toBe('556e3b15c58beff07c7d9d742b536f1e2e4f8e54caa939a83d47ba72caa65e02');
+      .toBe('7ee549cf312edbd38e1706eeccfb6be5432f62e7266ecc8fd48f83e06bb9fed3');
     expect(sha(buildEmailHtml({ email: 's@example.com' })))
-      .toBe('2ce9125b2e31bcfc0c135fa83504fa2f70cd7670da683ea51649d944dd90b010');
+      .toBe('e171236b4e72cdd32038225edc8740d341066e52853269a72b5b4da2d831afa0');
   });
 
   it('is what a lead with no context, or one it has never heard of, gets', () => {
@@ -125,19 +128,28 @@ describe.each(DRAFTS)('the %s draft', (context) => {
   it('opens Darren\'s calendar directly, never /book/ (no second lead)', () => {
     // 3 Dec 2026 (Max): the home equity form already screened this lead, so
     // /book/'s prequal would only ask again and save a second lead. The
-    // mortgage review has not been screened, so it keeps /book/.
+    // mortgage review has not been screened, so it keeps /book/. The contact
+    // email joined this on 5 Dec (its leads came through the /book/ prequal).
     if (context === 'mortgage-review') return;
     expect(html).toContain('https://calendar.google.com/calendar/appointments/schedules/');
     expect(html).not.toContain('realdarrentsai.com/book/');
   });
 
-  it('keeps /book/, with its own campaign, for the emails whose form did not screen', () => {
-    for (const context of ['contact', 'mortgage-review']) {
-      const link = /href="(https:\/\/realdarrentsai\.com\/book\/[^"]+)"/.exec(buildEmailHtml({ context }))![1];
-      expect(link).toContain('utm_source=email&utm_medium=confirmation');
-      expect(link).toContain('utm_campaign=' + copyFor({ context } as never).campaign);
+  it('keeps /book/, with its own campaign, only for the mortgage review', () => {
+    const link = /href="(https:\/\/realdarrentsai\.com\/book\/[^"]+)"/.exec(buildEmailHtml({ context: 'mortgage-review' }))![1];
+    expect(link).toContain('utm_source=email&utm_medium=confirmation');
+    expect(link).toContain('utm_campaign=' + copyFor({ context: 'mortgage-review' } as never).campaign);
+    for (const context of ['contact', 'debt', 'adu']) expect(buildEmailHtml({ context })).not.toContain('realdarrentsai.com/book/');
+  });
+
+  it('sends the contact email straight to the calendar (5 Dec, no second /book/ lead)', () => {
+    // A contact lead came through the /book/ prequal already; its button must
+    // not send them through it again.
+    for (const lead of [{ context: 'contact' }, {}]) {
+      const html = buildEmailHtml(lead);
+      expect(html).toContain('https://calendar.google.com/calendar/appointments/schedules/');
+      expect(html).toContain('>Pick a time</a>');
     }
-    for (const context of ['debt', 'adu']) expect(buildEmailHtml({ context })).not.toContain('realdarrentsai.com/book/');
   });
 
   it('carries no em-dash and has a subject of its own', () => {
