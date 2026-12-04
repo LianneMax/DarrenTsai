@@ -1081,7 +1081,7 @@
         <div class="assumptions-cell"><div class="k">Loan type</div><div class="v">30-year fixed FHA</div></div>
         <div class="assumptions-cell"><div class="k">Term</div><div class="v">360 payments</div></div>
         <div class="assumptions-cell"><div class="k">Upfront MIP</div><div class="v">1.75%, financed</div></div>
-        <div class="assumptions-cell"><div class="k">Annual MIP</div><div class="v">0.50% to 0.55%</div></div>
+        <div class="assumptions-cell"><div class="k">Annual MIP</div><div class="v">0.50% to 0.55%, or 0.70% to 0.75% on loans over $726,200</div></div>
         <div class="assumptions-cell"><div class="k">Rate basis</div><div class="v">Market range</div></div>
         <div class="assumptions-cell"><div class="k">Property tax</div><div class="v">Escrowed</div></div>
         <div class="assumptions-cell"><div class="k">HOA dues</div><div class="v">Your amount</div></div>
@@ -1269,6 +1269,8 @@
   // disagree:
   //   - upfront MIP is 1.75% of the base loan, financed into it
   //   - annual MIP is 0.55% above 95% LTV, 0.50% at or below it
+  //   - on a base loan over $726,200 (high-balance, common in Orange County)
+  //     it is 0.75% above 95% LTV, 0.70% at or below it (HUD ML 2023-05)
   //   - 3.5% is the minimum down payment on an FHA loan
   //
   // FHA charges annual MIP on the average outstanding balance. This uses the
@@ -1292,6 +1294,9 @@
     var UFMIP_RATE = 0.0175;
     var MIP_HIGH_LTV = 0.0055;
     var MIP_LOW_LTV = 0.0050;
+    var HIGH_BALANCE_BASE = 726200;
+    var MIP_HB_HIGH_LTV = 0.0075;
+    var MIP_HB_LOW_LTV = 0.0070;
     var MIN_DOWN_PCT = 3.5;
     var TERM_MONTHS = 360;
 
@@ -1343,7 +1348,10 @@
       var downAmount = price * (downPct / 100);
       var baseLoan = Math.max(price - downAmount, 0);
       var ltv = price > 0 ? baseLoan / price : 0;
-      var mipRate = ltv > 0.95 ? MIP_HIGH_LTV : MIP_LOW_LTV;
+      var highBalance = baseLoan > HIGH_BALANCE_BASE;
+      var mipRate = highBalance
+        ? (ltv > 0.95 ? MIP_HB_HIGH_LTV : MIP_HB_LOW_LTV)
+        : (ltv > 0.95 ? MIP_HIGH_LTV : MIP_LOW_LTV);
 
       var ufmip = baseLoan * UFMIP_RATE;
       var totalLoan = baseLoan + ufmip;

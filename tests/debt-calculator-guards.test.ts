@@ -190,7 +190,16 @@ describe('the FHA estimator agrees with the page around it', () => {
     expect(FHA).toContain('var MIP_LOW_LTV = 0.0050;');
     const page = new DOMParser().parseFromString(FHA, 'text/html');
     const cell = [...page.querySelectorAll('.assumptions-cell')].find(el => el.querySelector('.k')?.textContent === 'Annual MIP');
-    expect(cell?.querySelector('.v')?.textContent).toBe('0.50% to 0.55%');
+    expect(cell?.querySelector('.v')?.textContent).toBe('0.50% to 0.55%, or 0.70% to 0.75% on loans over $726,200');
+  });
+
+  it('uses the high-balance MIP tiers on base loans over $726,200', () => {
+    // An Orange County FHA loan can run well past $726,200; at the standard
+    // tiers its monthly MIP read about $150 low on a $900k purchase.
+    expect(FHA).toContain('var HIGH_BALANCE_BASE = 726200;');
+    expect(FHA).toContain('var MIP_HB_HIGH_LTV = 0.0075;');
+    expect(FHA).toContain('var MIP_HB_LOW_LTV = 0.0070;');
+    expect(FHA).toContain('var highBalance = baseLoan > HIGH_BALANCE_BASE;');
   });
 
   it('charges MIP on the financed balance disclosed beside the assumptions', () => {
