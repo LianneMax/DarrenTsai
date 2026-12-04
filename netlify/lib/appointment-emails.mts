@@ -26,7 +26,7 @@
 // - Name and time come from the lead's own booking: first name tidied
 //   ("rudy" -> "Rudy"), time in Pacific plus the lead's own time zone.
 
-import { renderEmail, para, bullets, button, box, displayFirstName, COMPLIANCE } from "./email-layout.mts";
+import { renderEmail, para, bullets, button, box, videoThumb, displayFirstName, COMPLIANCE } from "./email-layout.mts";
 import { escapeHtml } from "./guide-shared.mts";
 import { PACIFIC, RESCHEDULE_URL, callTime, callWhen, isTimeZone } from "./call-confirm.mts";
 
@@ -41,9 +41,18 @@ export type Appointment = {
   phone?: string;
   /** IANA zone of the lead, from their property state. */
   leadTimeZone?: string;
-  /** Darren's hello video; the button is left out until it exists. */
+  /** Darren's hello video (booked email); left out until it exists. */
   videoUrl?: string;
+  /** Poster frame for videoUrl, play button baked in. Without it the email falls back to a button. */
+  videoPosterUrl?: string;
+  /** Darren's short "I missed you" video (missed-call email); left out until it exists. */
+  missedVideoUrl?: string;
+  missedVideoPosterUrl?: string;
 };
+
+/** The video as a clickable poster when there is one, else a plain button. */
+const videoBlock = (url: string, poster: string | undefined, alt: string, label: string, top = 18) =>
+  poster ? videoThumb(escapeHtml(url), escapeHtml(poster), escapeHtml(alt), label, top) : button(label, escapeHtml(url), top);
 
 const LINK = "color:#517686;text-decoration:underline;";
 const NAVY = "color:#223d55;";
@@ -131,7 +140,7 @@ export function buildBookedHtml(a: Appointment) {
   ];
   if (a.videoUrl) {
     blocks.push(para("Here's a quick hello before we talk: who I am, what you'll walk away with, and what to have handy."));
-    blocks.push(button("Watch my 60-second hello", escapeHtml(a.videoUrl), 18));
+    blocks.push(videoBlock(a.videoUrl, a.videoPosterUrl, "Play Darren's 60-second hello video", "Watch my 60-second hello"));
   }
   blocks.push(
     box(
@@ -191,6 +200,7 @@ export function buildMissedHtml(a: Appointment) {
     headline: "I missed you",
     blocks: [
       missedLine(a, w),
+      ...(a.missedVideoUrl ? [videoBlock(a.missedVideoUrl, a.missedVideoPosterUrl, "Play Darren's short video", "Watch Darren's 30-second message")] : []),
       para(`<a href="${RESCHEDULE_URL}" style="${LINK}">Pick a time that works better</a> and we'll go over your numbers then.`),
       button("Pick a new time", RESCHEDULE_URL, 18),
       para(`Or reply with a good time and the best number to reach you, or text me now at <strong style="${NAVY}">${CALL_FROM_DISPLAY}</strong>.`, 18),

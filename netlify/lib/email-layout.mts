@@ -99,6 +99,27 @@ export const files = (names: string[], top = 20) => `
   </tr>`;
 
 /** The one button. */
+/**
+ * A video in an email, shown as Darren's poster frame (play button baked into
+ * the image) that links to the video, with a small text link under it for
+ * mail apps that block images. Max, 5 Dec 2026: show the video in the email,
+ * not a "Watch" button. Gmail and Outlook can't play video inside an email,
+ * so tapping the image opens the player. href and posterUrl must be safe.
+ */
+export const videoThumb = (href: string, posterUrl: string, alt: string, linkLabel: string, top = 20) => `
+  <tr>
+    <td class="pad" style="padding:${top}px 40px 0 40px;">
+      <a href="${href}" style="display:block;text-decoration:none;">
+        <img src="${posterUrl}" width="520" alt="${alt}" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:12px;">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td class="pad" style="padding:8px 40px 0 40px;font-family:${FONT};font-size:14px;line-height:20px;mso-line-height-rule:exactly;color:${MUTED};">
+      <a href="${href}" style="color:${TEAL};text-decoration:underline;">${linkLabel}</a>
+    </td>
+  </tr>`;
+
 export const button = (label: string, href: string, top = 24) => `
   <tr>
     <td class="pad" align="left" style="padding:${top}px 40px 0 40px;">

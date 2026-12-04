@@ -272,3 +272,26 @@ describe('send-booking-email', () => {
     expect(stateTimeZone('')).toBe('America/Los_Angeles');
   });
 });
+
+// Max, 5 Dec 2026: the video shows in the email as a clickable poster frame,
+// not a "Watch" button, and nothing shows until Darren's video exists.
+describe('video in the booked and missed emails', () => {
+  const a = { firstName: 'Ana', callStart: '2026-12-07T22:00:00Z', phone: '555-0100' };
+  it('shows the poster frame as a link, with a text link under it', async () => {
+    const { buildBookedHtml, buildMissedHtml } = await import('../netlify/lib/appointment-emails.mts');
+    const html = buildBookedHtml({ ...a, videoUrl: 'https://vimeo.com/1?h=x&a=1', videoPosterUrl: 'https://realdarrentsai.com/v/hello.jpg' });
+    expect(html).toContain('<img src="https://realdarrentsai.com/v/hello.jpg"');
+    expect(html).toContain('href="https://vimeo.com/1?h=x&amp;a=1"');
+    expect(html).toContain('Watch my 60-second hello');
+    const missed = buildMissedHtml({ ...a, missedVideoUrl: 'https://vimeo.com/2', missedVideoPosterUrl: 'https://realdarrentsai.com/v/missed.jpg' });
+    expect(missed).toContain('<img src="https://realdarrentsai.com/v/missed.jpg"');
+  });
+  it('falls back to a button without a poster, and shows nothing without a video', async () => {
+    const { buildBookedHtml, buildMissedHtml } = await import('../netlify/lib/appointment-emails.mts');
+    const noPoster = buildBookedHtml({ ...a, videoUrl: 'https://vimeo.com/1' });
+    expect(noPoster).toContain('Watch my 60-second hello');
+    expect(noPoster).not.toContain('<img src="https://vimeo');
+    expect(buildBookedHtml(a)).not.toContain('60-second hello');
+    expect(buildMissedHtml(a)).not.toContain('30-second message');
+  });
+});
