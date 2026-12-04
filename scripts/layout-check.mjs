@@ -273,8 +273,8 @@ try {
         await card.getByRole('button', { name: 'Review preferences', exact: true }).click();
         await card.locator('[name="privacy"]').check();
         await card.getByRole('button', { name: "See Darren's calendar", exact: true }).click();
-        // Item 6 (1 Nov): equity requests book the 15-Minute Equity Audit, other goals a 15-minute call.
-        const callName = bookingGoal === 'equity' ? '15-Minute Equity Audit' : '15-minute call';
+        // Item 6 (1 Nov): equity requests book the 15-minute Equity Strategy call, other goals a 15-minute call.
+        const callName = bookingGoal === 'equity' ? '15-minute Equity Strategy call' : '15-minute call';
         const frame = card.locator(`iframe[title="Book a ${callName} with Darren Tsai"]`);
         await frame.waitFor({ state: 'attached' });
         const bounds = await frame.boundingBox();

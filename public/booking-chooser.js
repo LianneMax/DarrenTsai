@@ -82,13 +82,14 @@
 
   /**
    * The call's name (31 Oct QA review, audit item 6). Home equity is the front
-   * door and its one offer is the 15-Minute Equity Audit (positioning, 15 Oct).
+   * door and its one offer is the 15-minute Equity Strategy call (positioning, 15 Oct;
+   * renamed from the 15-Minute Equity Audit by Max and Darren, 3 Dec 2026).
    * The same calendar also books DSCR, purchase and not-sure conversations,
-   * which are not an equity audit, so only an equity request is told it is one:
+   * which are not an equity strategy call, so only an equity request is told it is one:
    * the booking goal "equity", or a saved request from the equity, payoff or
    * ADU calculators. Everyone else books a plain 15-minute call.
    */
-  var AUDIT_NAME = '15-Minute Equity Audit';
+  var AUDIT_NAME = '15-minute Equity Strategy call';
   var EQUITY_FORMS = ['home-equity-calculator', 'debt-savings-calculator', 'adu-calculator'];
   var EQUITY_PAGES = ['/home-equity/', '/adu/'];
   function isEquityLead(lead) { return !!lead && (lead.bookingGoal === 'equity' || EQUITY_FORMS.indexOf(lead.formId) !== -1); }
