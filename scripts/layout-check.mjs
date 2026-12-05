@@ -264,11 +264,18 @@ try {
         await card.locator('[data-q="propertyType"] [data-value="single-family-condo"]').click();
         await card.getByRole('button', { name: 'Continue', exact: true }).click();
         await card.locator('[data-q="mortgageCurrent"] [data-value="yes"]').click();
-        await card.locator('[data-q="recentBankruptcyForeclosure"] [data-value="no"]').click();
+        // At 320px this second question ends just under the fixed Back/Continue
+        // bar, and Playwright counts a target that is merely on screen as
+        // scrolled in. A visitor scrolls it up; centre it as they would (5 Dec).
+        const noHistory = card.locator('[data-q="recentBankruptcyForeclosure"] [data-value="no"]');
+        await noHistory.evaluate(e => e.scrollIntoView({ block: 'center' }));
+        await noHistory.click();
         await card.getByRole('button', { name: 'Continue', exact: true }).click();
         await card.locator('[name="firstName"]').fill('TEST');
         await card.locator('[name="lastName"]').fill('Layout');
-        await card.locator('[name="email"]').fill('layout@example.com');
+        // Not example.com: the panel refuses addresses that cannot receive mail
+        // (9b9f671). /api/lead is fulfilled locally above, so nothing is sent.
+        await card.locator('[name="email"]').fill('layout.check@gmail.com');
         await card.locator('[name="phone"]').fill('7145550193');
         await card.getByRole('button', { name: 'Review preferences', exact: true }).click();
         await card.locator('[name="privacy"]').check();
