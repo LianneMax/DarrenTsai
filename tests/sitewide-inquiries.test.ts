@@ -33,15 +33,15 @@ describe('site-wide actual endpoint -> actual writer capture',()=>{
       expect(h.gas.captureServiceArea({formId,propertyUse,propertyState}),`${formId}/${propertyUse}/${propertyState}`).toBe(serviceArea(propertyUse,propertyState,source));
     }
   });
-  it.each(pairs)('%s independently confirms a retained inquiry, safely writes its message once and never dispatches it',async(formId,source)=>{
+  it.each(pairs)('%s independently confirms a retained inquiry, safely writes its message once and dispatches only the HubSpot contact',async(formId,source)=>{
     const h=setup();const data=inquiry(formId,source,{captureDisposition:'supported',serviceAreaResult:'supported'});
     const reply=await h.post(data);expect(reply.status).toBe(200);expect(await reply.json()).toMatchObject({ok:true,receipt:'saved',disposition:'sheet-only',submissionId:data.submissionId});
     const row=h.rowOf(tabFor[source]);expect(row).toMatchObject({'Property State':data.propertyState,State:data.propertyState,'Licensed?':'No','Service Area Result':'out-of-market','Inquiry Message':data.message,Status:'Sheet only: outside service area','Click ID':'local-test-click'});
-    expect(h.tabs.has('Follow-ups')).toBe(false);expect(h.tabs.has('CallRail Sync')).toBe(false);expect(h.providers).toEqual([]);
+    expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);expect(h.tabs.has('CallRail Sync')).toBe(false);expect(h.providers).toEqual([]);
     const replay=await h.post(data);expect(await replay.json()).toMatchObject({replayed:true,disposition:'sheet-only'});expect(h.tabs.get(tabFor[source])!.rows).toHaveLength(2);
-    // Even a damaged queue must recompute eligibility after source classification.
-    h.queue({...data,...JSON.parse(String(row['Submission Snapshot']))});h.gas.processFollowUps();
-    expect(h.providers.filter(url=>!url.endsWith('/stop-email'))).toEqual([]);expect(h.messages).toEqual([]);
+    // 5 Dec 2026 (Max): the HubSpot contact only; no email, call task or CallRail.
+    h.gas.processFollowUps();expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);
+    expect(h.providers.filter(url=>!url.endsWith('/stop-email'))).toEqual(['https://api.hsforms.com/submissions/v3/integration/submit/test/test']);expect(h.messages).toEqual([]);
   });
   it.each(pairs)('%s preserves normal supported capture, queueing and attribution',async(formId,source)=>{
     const h=setup();const data=inquiry(formId,source,{propertyState:'CA',captureDisposition:'sheet-only',disposition:'sheet-only',message:'Supported inquiry'});

@@ -1151,6 +1151,9 @@ function hubspotFields(data) {
 
   // Only with a state to judge by: 'No' for a lead who never said where they
   // are would read as "out of area", which is a claim nobody made.
+  // An outside-area inquiry is judged by its property state instead, which
+  // it always has: that is the state the Sheet's "Licensed?" column shows.
+  if (isSheetOnlyInquiry(data)) add('rdt_licensed_state', isLicensedState(data.propertyState) ? 'Yes' : 'No');
   if (data.state) add('rdt_licensed_state', isLicensedState(data.state) ? 'Yes' : 'No');
   add('rdt_test_lead', isTestLead(data) ? 'Yes' : 'No');
 
@@ -1279,7 +1282,11 @@ function alertHubSpotDroppedFields(dropped, code) {
  * row red. It turns on the moment both are set, with no deploy.
  */
 function pushToHubSpot(ss, data) {
-  if (isSheetOnlyInquiry(data)) return { outcome: 'skipped', detail: 'Sheet-only inquiry; no CRM dispatch' };
+  // 5 Dec 2026 (Max): an outside-area inquiry now reaches HubSpot too, with its
+  // message, so Darren sees it on a contact instead of only in the Sheet. It
+  // still gets no email (sendGuideFor), no call task (enqueueHubSpotTask) and
+  // no CallRail sync; hubspotFields marks it rdt_licensed_state from the
+  // property state.
   const props = PropertiesService.getScriptProperties();
   const portalId = String(props.getProperty('HUBSPOT_PORTAL_ID') || '').trim();
   const formGuid = String(props.getProperty('HUBSPOT_FORM_GUID') || '').trim();
@@ -2577,7 +2584,8 @@ function claimDecision(status, processedAt, now) {
 }
 
 function enqueueFollowUp(ss, data, raw, alreadyChecked) {
-  if (isSheetOnlyInquiry(data)) return;
+  // Outside-area inquiries are queued too (5 Dec 2026), for the HubSpot job
+  // only: sendGuideFor skips their email and enqueueHubSpotTask their task.
   const sheet = getOrCreateSheet(ss, FOLLOWUP_TAB, FOLLOWUP_HEADERS);
   // doPost already checked this ID under the same capture lock. Avoid a
   // second full queue read while visitors and the minute worker are waiting.

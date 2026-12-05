@@ -3,6 +3,7 @@ import { loadGas, type MailMessage } from './helpers/gas-harness';
 import { BOOKING_GOALS, propertyUses, PROPERTY_STATES, serviceArea } from '../src/utils/serviceArea';
 
 const KEY = 'private-booking-test';
+const HUBSPOT_FORM = 'https://api.hsforms.com/submissions/v3/integration/submit/123/test-form';
 type Runtime = {
   doPost: (event: { postData: { contents: string } }) => { __body: string };
   processFollowUps: () => void;
@@ -43,7 +44,7 @@ describe('authoritative Sheet-only booking inquiries', () => {
   });
   it.each([
     ['CO', 'primary', 'equity', 'Home Equity'], ['NY', 'investment', 'dscr', 'DSCR'],
-  ])('saves %s/%s only once in its existing goal tab with an honest receipt and no downstream queue', (state, use, goal, tab) => {
+  ])('saves %s/%s only once in its existing goal tab with an honest receipt, queued for HubSpot only', (state, use, goal, tab) => {
     const h = setup();
     const data = inquiry({ propertyState: state, state: 'CA', propertyUse: use, bookingGoal: goal, captureDisposition: 'supported' });
     expect(h.post(data)).toEqual({ success: true, submissionId: data.submissionId, receipt: 'saved', replayed: false, disposition: 'sheet-only' });
@@ -55,10 +56,13 @@ describe('authoritative Sheet-only booking inquiries', () => {
     expect(snapshot.state).toBe(state);
     expect(h.post(data)).toMatchObject({ success: true, replayed: true, disposition: 'sheet-only' });
     expect(h.tabs.get(tab)!.rows).toHaveLength(2);
-    expect(h.tabs.has('Follow-ups')).toBe(false);
+    // 5 Dec 2026 (Max): queued once for the HubSpot contact; no email, call task or CallRail.
+    expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);
     expect(h.tabs.has('CallRail Sync')).toBe(false);
     h.gas.processFollowUps();
-    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([]);
+    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([HUBSPOT_FORM]);
+    expect(h.statusOf().status).toBe('done');
+    expect(h.tabs.has('HubSpot Tasks')).toBe(false);
     expect(h.mail).toEqual([]);
   });
   // 22 Oct (Max): failed knockouts outside the service area are still recorded Sheet-only.
@@ -66,15 +70,15 @@ describe('authoritative Sheet-only booking inquiries', () => {
     const h = setup();
     expect(h.post(inquiry(fields))).toMatchObject({ success: true, disposition: 'sheet-only' });
     expect(h.rowOf('Home Equity')).toMatchObject({ 'Property State': 'CO', Status: 'Sheet only: outside service area' });
-    expect(h.tabs.has('Follow-ups')).toBe(false);
+    expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);
     const inArea = setup();
     expect(inArea.post(inquiry({ ...fields, propertyState: 'CA', state: 'CA', submissionId: 'in-area-knockout' }))).toMatchObject({ success: false, code: 'invalid_booking_inquiry' });
     expect(inArea.post(inquiry({ propertyType: 'boat', submissionId: 'garbage' }))).toMatchObject({ success: false, code: 'invalid_booking_inquiry' });
   });
-  it('rejects changed answers under an existing Sheet-only ID without queue repair', () => {
+  it('rejects changed answers under an existing Sheet-only ID without a second queue row', () => {
     const h = setup(); const data = inquiry(); h.post(data);
     expect(h.post({ ...data, firstName: 'Changed' })).toMatchObject({ success: false, code: 'submission_conflict' });
-    expect(h.tabs.get('Home Equity')!.rows).toHaveLength(2); expect(h.tabs.has('Follow-ups')).toBe(false);
+    expect(h.tabs.get('Home Equity')!.rows).toHaveLength(2); expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);
   });
   it.each([
     { privacyAcknowledged: false }, { privacyVersion: '' }, { firstName: '' }, { lastName: '' },
@@ -95,14 +99,14 @@ describe('authoritative Sheet-only booking inquiries', () => {
     expect(JSON.parse(String(h.rowOf(tab)['Submission Snapshot'])).captureDisposition).toBeUndefined();
     expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2);
   });
-  it('recomputes dispatch eligibility if a Sheet-only inquiry is accidentally inserted into operational queues without its flag', () => {
+  it('recomputes dispatch eligibility for a queued Sheet-only inquiry: HubSpot only, never email or CallRail', () => {
     const h = setup(); const data = inquiry(); h.queue(data);
     h.tabs.set('CallRail Sync', { name: 'CallRail Sync', rows: [['Submission ID', 'Payload', 'Status', 'CallRail ID', 'Detail'],
       [data.submissionId, JSON.stringify(data), 'pending', '', '']] });
     h.gas.processFollowUps();
     expect(h.statusOf().status).toBe('done');
     expect(h.tabs.get('CallRail Sync')!.rows[1][2]).toBe('skipped');
-    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([]);
+    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([HUBSPOT_FORM]);
     expect(h.mail).toEqual([]);
   });
 });
@@ -115,7 +119,7 @@ describe('equity calculator interest-only capture', () => {
       expect(h.gas.captureServiceArea({formId:'home-equity-calculator', propertyUse, propertyState})).toBe(serviceArea(propertyUse, propertyState, 'home-equity'));
     }
   });
-  it.each(forms)('saves %s once, retaining its message safely and never dispatching downstream', (formId, source, tab) => {
+  it.each(forms)('saves %s once, retaining its message safely and dispatching only the HubSpot contact', (formId, source, tab) => {
     const h = setup(); const data = inquiry({formId, source, message: '=IMPORTXML("https://invalid.test", "//a")', state: 'CA'});
     expect(h.post(data)).toMatchObject({success:true, receipt:'saved', disposition:'sheet-only'});
     const row = h.rowOf(tab);
@@ -126,10 +130,9 @@ describe('equity calculator interest-only capture', () => {
     expect(JSON.parse(String(row['Submission Snapshot'])).message).toBe(data.message);
     expect(h.post(data)).toMatchObject({replayed:true, disposition:'sheet-only'});
     expect(h.tabs.get(tab)!.rows).toHaveLength(2);
-    expect(h.tabs.has('Follow-ups')).toBe(false); expect(h.tabs.has('CallRail Sync')).toBe(false);
-    // A damaged queue must still recompute eligibility, rather than trust a flag.
-    h.queue(data); h.gas.processFollowUps();
-    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([]); expect(h.mail).toEqual([]);
+    expect(h.tabs.get('Follow-ups')!.rows).toHaveLength(2); expect(h.tabs.has('CallRail Sync')).toBe(false);
+    h.gas.processFollowUps();
+    expect(h.calls.filter(url => !url.endsWith('/stop-email'))).toEqual([HUBSPOT_FORM]); expect(h.mail).toEqual([]);
   });
   it.each(forms)('preserves supported rentals outside the consumer license list for %s', (formId, source, tab) => {
     const h = setup();

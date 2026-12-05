@@ -57,9 +57,11 @@ describe('optional inquiry message account mapping', () => {
     expect(h.fields()).toHaveProperty('property_use', 'primary');
   });
 
-  it('does not dispatch an outside-area inquiry even when its message mapping is configured', () => {
+  // 5 Dec 2026 (Max): outside-area inquiries reach HubSpot too, message included.
+  it('sends an outside-area inquiry with its message, marked unlicensed by property state', () => {
     const h = setup();
-    expect(h.send({ state: 'CO', propertyState: 'CO', message: 'Please keep my inquiry.' }).outcome).toBe('skipped');
-    expect(h.bodies).toEqual([]);
+    expect(h.send({ state: 'CA', propertyState: 'NV', message: 'Please keep my inquiry.' }).outcome).toBe('sent');
+    expect(h.bodies).toHaveLength(1);
+    expect(h.fields()).toMatchObject({ message: 'Please keep my inquiry.', rdt_licensed_state: 'No' });
   });
 });

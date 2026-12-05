@@ -138,13 +138,14 @@ describe('durable synchronization and recovery',()=>{
     expect(w.tabs.get('Home Equity')!.rows).toHaveLength(16);expect(w.tabs.get('Follow-ups')!.rows).toHaveLength(16);expect(pointers()).toHaveLength(0);
     await synchronizeLeads();expect(w.tabs.get('Home Equity')!.rows).toHaveLength(16);
   });
-  it('outside primary stays Sheet-only while CO investment retains DSCR coverage',async()=>{
+  it('outside primary stays Sheet-only (HubSpot contact only) while CO investment retains DSCR coverage',async()=>{
     await handler(request({...lead('co-home'),propertyState:'CO'}),{} as never);
     await handler(request({...lead('co-rental'),propertyState:'CO',propertyUse:'investment',bookingGoal:'dscr'}),{} as never);
     const w=writer();await synchronizeLeads();
     expect(w.rowOf('Home Equity')).toMatchObject({'Licensed?':'No','Status':'Sheet only: outside service area'});
     expect(w.rowOf('DSCR')).toMatchObject({'Licensed?':'No','Service Area Result':'supported'});
-    expect(w.tabs.get('Follow-ups')!.rows).toHaveLength(2);
+    // 5 Dec 2026 (Max): both are queued; the outside one for its HubSpot contact only.
+    expect(w.tabs.get('Follow-ups')!.rows).toHaveLength(3);
   });
   it('overlapping workers claim one provider attempt and cannot double-enqueue',async()=>{
     await handler(request(lead('workers')),{} as never);const w=writer();
